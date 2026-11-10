@@ -16,14 +16,15 @@ services:
       - "8082:80"
 
   db:
-    image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+    image: postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
     restart: unless-stopped
     environment:
       POSTGRES_DB: reports
       POSTGRES_USER: reports
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # Populated from the PostgreSQL 17 volume by scripts/Upgrade-Postgres18.ps1
+      - postgres18_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U reports"]
       interval: 5s
@@ -103,5 +104,5 @@ services:
       - garmin_tokens:/data
 
 volumes:
-  postgres_data:
+  postgres18_data:
   garmin_tokens:
