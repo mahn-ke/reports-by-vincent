@@ -190,3 +190,13 @@ set on `/settings`, else the `PROFILE_SEX` environment variable) enables body-fa
 
 Tests: `go test ./...` in `app`, `api` and `jobs`; the Garmin sidecar has `python -m unittest garmin/test_main.py`
 (needs Flask).
+
+## PostgreSQL 18 upgrade
+
+PostgreSQL 18 cannot open the PostgreSQL 17 data directory, and its image
+expects a single mount at `/var/lib/postgresql`. The database therefore moves
+to the new `postgres18_data` volume. On the Docker host, run
+`.\scripts\Upgrade-Postgres18.ps1` from the checkout directly before deploying
+the `postgres:18` configuration. It stops the database and its writers, dumps
+PostgreSQL 17, restores into `reports_postgres18_data`, and verifies row counts.
+The old `reports_postgres_data` volume is left unchanged for rollback.
