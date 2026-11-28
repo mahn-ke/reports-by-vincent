@@ -221,6 +221,8 @@ func main() {
 			return
 		}
 		slog.Info("MFP snippet import", "days", days)
+		workers.ReportMFPStatus(r.Context(), apiURL, "done", "Imported from phone", days)
+		health.OK(r.Context(), "myfitnesspal")
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"days":`+strconv.Itoa(days)+`}`)
 	})

@@ -26,7 +26,7 @@ class FakeGarmin:
     mode = "ok"  # ok | mfa | bad
 
     def __init__(self, email=None, password=None, return_on_mfa=False):
-        self.email, self.password, self.garth = email, password, FakeGarth()
+        self.email, self.password, self.client = email, password, FakeGarth()
 
     def login(self, tokenstore=None):
         if tokenstore is not None:

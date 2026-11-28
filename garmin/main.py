@@ -1,6 +1,6 @@
 """Garmin Connect sidecar: body composition for reports.
 
-Logs in once and keeps the garth tokens in GARMIN_TOKENSTORE (a volume), so the hourly poll
+Logs in once and keeps the login tokens in GARMIN_TOKENSTORE (a volume), so the hourly poll
 reuses them instead of logging in with the password. When Garmin needs the user (MFA code,
 changed password) it answers with a structured error, and the background poll stops trying
 password logins (which would send an MFA mail every hour or lock the account) until the user
@@ -37,7 +37,7 @@ class LoginNeeded(Exception):
 
 
 def classify(e):
-    """Maps a garminconnect/garth exception to (HTTP status, code)."""
+    """Maps a garminconnect exception to (HTTP status, code)."""
     name, msg = type(e).__name__, str(e).lower()
     if "toomanyrequests" in name.lower() or "429" in msg:
         return 429, "rate_limited"
@@ -50,7 +50,7 @@ def classify(e):
 
 def _save(api):
     os.makedirs(TOKENSTORE, exist_ok=True)
-    api.garth.dump(TOKENSTORE)
+    api.client.dump(TOKENSTORE)
 
 
 def _password_login(email, password):

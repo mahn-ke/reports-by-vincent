@@ -111,16 +111,9 @@ func (h *SourceHealth) Fail(ctx context.Context, source, reason string, cause er
 // CheckStale notifies about sources that have not synced successfully for 3 days although no
 // sync reported a failure (e.g. a job that keeps crashing or never runs).
 func (h *SourceHealth) CheckStale(ctx context.Context) {
-	req, _ := http.NewRequestWithContext(ctx, "GET", h.APIBaseURL+"/internal/source-status", nil)
-	resp, err := http.DefaultClient.Do(req)
+	all, err := h.list(ctx)
 	if err != nil {
 		slog.Warn("loading source status failed", "err", err)
-		return
-	}
-	defer resp.Body.Close()
-	var all []sourceStatus
-	if err := json.NewDecoder(resp.Body).Decode(&all); err != nil {
-		slog.Warn("decoding source status failed", "err", err)
 		return
 	}
 	for _, s := range all {
@@ -129,6 +122,38 @@ func (h *SourceHealth) CheckStale(ctx context.Context) {
 		}
 		h.Fail(ctx, s.Source, ReasonStale, fmt.Errorf("no successful sync since %s", s.LastSuccessAt.Format("2 Jan 15:04")))
 	}
+}
+
+// SucceededWithin reports whether the source had a successful sync (or manual import) within d.
+func (h *SourceHealth) SucceededWithin(ctx context.Context, source string, d time.Duration) bool {
+	if h == nil {
+		return false
+	}
+	all, err := h.list(ctx)
+	if err != nil {
+		return false
+	}
+	for _, s := range all {
+		if s.Source == source {
+			return s.LastSuccessAt != nil && h.now().Sub(*s.LastSuccessAt) < d
+		}
+	}
+	return false
+}
+
+func (h *SourceHealth) list(ctx context.Context) ([]sourceStatus, error) {
+	req, _ := http.NewRequestWithContext(ctx, "GET", h.APIBaseURL+"/internal/source-status", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("source status: HTTP %d", resp.StatusCode)
+	}
+	var all []sourceStatus
+	err = json.NewDecoder(resp.Body).Decode(&all)
+	return all, err
 }
 
 func (h *SourceHealth) shouldNotify(st sourceStatus) bool {

@@ -65,6 +65,12 @@ func (w *MyFitnessPalWorker) Work(ctx context.Context, job *river.Job[MyFitnessP
 		w.reportStatus(ctx, "skipped", "No MyFitnessPal session: set MFP_COOKIE or paste one on /fix/myfitnesspal", 0)
 		return nil
 	}
+	if errors.Is(err, errMFPSessionExpired) && w.Health.SucceededWithin(ctx, "myfitnesspal", mfpImportGrace) {
+		// The data came in through the phone snippet recently; the server-side session is still
+		// dead, but there is nothing for the user to do yet. CheckStale reminds them after 3 days.
+		w.reportStatus(ctx, "skipped", "Server session expired; using the recent phone import", 0)
+		return river.JobCancel(err)
+	}
 	if errors.Is(err, errMFPSessionExpired) {
 		w.reportStatus(ctx, "failed", errMFPSessionExpired.Error(), 0)
 		w.Health.Fail(ctx, "myfitnesspal", ReasonSessionExpired, err)
@@ -209,9 +215,18 @@ func (w *MyFitnessPalWorker) refreshSession(ctx context.Context, token string) (
 	return fresh, nil
 }
 
+// mfpImportGrace is how long a phone-snippet import counts as "synced" when the server-side
+// session has expired.
+const mfpImportGrace = 36 * time.Hour
+
 func (w *MyFitnessPalWorker) reportStatus(ctx context.Context, state, message string, days int) {
+	ReportMFPStatus(ctx, w.APIBaseURL, state, message, days)
+}
+
+// ReportMFPStatus updates the sync line shown on /nutrition.
+func ReportMFPStatus(ctx context.Context, apiBase, state, message string, days int) {
 	payload, _ := json.Marshal(map[string]any{"state": state, "message": message, "days": days})
-	req, _ := http.NewRequestWithContext(ctx, "POST", w.APIBaseURL+"/internal/mfp/sync-status", bytes.NewReader(payload))
+	req, _ := http.NewRequestWithContext(ctx, "POST", apiBase+"/internal/mfp/sync-status", bytes.NewReader(payload))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
