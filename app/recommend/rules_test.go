@@ -81,6 +81,7 @@ var catalogueCases = []struct {
 	{"M4", "action", func(s *scenario) { s.strengthPct = -1.5; s.carbs = 150 }},
 	{"M5", "info", func(s *scenario) { s.lossPct = 0.1; s.waistSlope = 0; s.carbs = 500 }},
 	{"M6", "action", func(s *scenario) { s.fat = 30 }},
+	{"E6", "info", func(s *scenario) { s.kcal = 1500 }},
 
 	{"P1", "action", func(s *scenario) {
 		s.phase = Phase{Kind: PhaseDeficit, StartedAt: testNow.Add(-56 * day), BlockStartedAt: testNow.Add(-56 * day)}
@@ -304,8 +305,8 @@ func TestCatalogueRefsExist(t *testing.T) {
 		}
 		known[r.N] = true
 	}
-	if len(References) != 32 {
-		t.Errorf("want 32 references, got %d", len(References))
+	if len(References) != 38 {
+		t.Errorf("want 38 references, got %d", len(References))
 	}
 	for _, e := range Catalogue {
 		for _, n := range e.Refs {

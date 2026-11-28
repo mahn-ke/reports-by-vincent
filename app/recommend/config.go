@@ -58,6 +58,14 @@ type Config struct {
 	FatMinPctKcal    float64 `json:"fat_min_pct_kcal"`
 	FatMinGPerKg     float64 `json:"fat_min_g_per_kg"`
 	FatHighPctKcal   float64 `json:"fat_high_pct_kcal"`
+	// Deficit protein target: 2.3–3.1 g/kg fat-free mass (Helms 2014, Aragon 2017); when FFM is
+	// unknown, ProteinDeficitGPerKg of body weight (inside Hector & Phillips' 1.6–2.4 g/kg).
+	ProteinDeficitGPerKgFFM float64 `json:"protein_deficit_g_per_kg_ffm"`
+	ProteinDeficitGPerKg    float64 `json:"protein_deficit_g_per_kg"`
+	ProteinFloorGPerKg      float64 `json:"protein_floor_g_per_kg"` // RDA: zero score here
+	// Intake per kg FFM below which energy availability is certainly low (exercise expenditure
+	// would only lower it further). Mountjoy 2023: ~30 for women (debated), ~9–25 for men.
+	LowIntakeKcalPerKgFFM map[string]float64 `json:"low_intake_kcal_per_kg_ffm"`
 
 	// Phases.
 	MinWeeksBeforeCut  float64 `json:"min_weeks_before_cut"`
@@ -144,6 +152,11 @@ func DefaultConfig() Config {
 		FatMinPctKcal:    20,
 		FatMinGPerKg:     0.5,
 		FatHighPctKcal:   35,
+
+		ProteinDeficitGPerKgFFM: 2.3,
+		ProteinDeficitGPerKg:    1.8,
+		ProteinFloorGPerKg:      0.8,
+		LowIntakeKcalPerKgFFM:   map[string]float64{"female": 30, "male": 25, "": 25},
 
 		MinWeeksBeforeCut:  2,
 		DietBreakEvery:     7,

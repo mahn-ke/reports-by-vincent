@@ -51,8 +51,17 @@ type Metrics struct {
 	CarbsGPerKg    float64 `json:"carbs_g_per_kg"`
 	FatGPerKg      float64 `json:"fat_g_per_kg"`
 	FatPctKcal     float64 `json:"fat_pct_kcal"`
-	TDEE           float64 `json:"tdee"`
-	TDEEValid      bool    `json:"tdee_valid"`
+	ProteinPctKcal float64 `json:"protein_pct_kcal"`
+	CarbsPctKcal   float64 `json:"carbs_pct_kcal"`
+	// Protein per kg of estimated fat-free mass (trend weight × (1 − BIA body fat)); needs BodyFatValid.
+	ProteinGPerKgFFM float64 `json:"protein_g_per_kg_ffm"`
+	// Intake per kg fat-free mass. Not true energy availability (exercise expenditure is unknown),
+	// but intake below the low-EA threshold means EA is certainly below it.
+	KcalPerKgFFM     float64 `json:"kcal_per_kg_ffm"`
+	FFMEstimateKg    float64 `json:"ffm_estimate_kg"`
+	FFMEstimateValid bool    `json:"ffm_estimate_valid"`
+	TDEE             float64 `json:"tdee"`
+	TDEEValid        bool    `json:"tdee_valid"`
 
 	// Wellness.
 	CheckinCount     int      `json:"checkin_count"`
@@ -253,6 +262,17 @@ func computeMetrics(in Input, cfg Config) Metrics {
 	computeNutrition(&m, in, cfg, loc, today, weights)
 	computeWellness(&m, in, cfg, today)
 
+	// Fat-free mass estimate for FFM-based protein and intake targets. BIA's absolute error is
+	// several points, so this only refines targets; it never drives a verdict.
+	if m.TrendValid && m.BodyFatTrendPct > 0 && len(bf) >= cfg.MinWeighIns14 {
+		m.FFMEstimateKg = m.TrendWeightKg * (1 - m.BodyFatTrendPct/100)
+		m.FFMEstimateValid = true
+		if m.NutritionValid {
+			m.ProteinGPerKgFFM = m.AvgProteinG / m.FFMEstimateKg
+			m.KcalPerKgFFM = m.AvgKcal / m.FFMEstimateKg
+		}
+	}
+
 	// Phase timing.
 	if in.Phase.Kind != "" && !in.Phase.StartedAt.IsZero() {
 		m.PhaseKnown = true
@@ -408,6 +428,8 @@ func computeNutrition(m *Metrics, in Input, cfg Config, loc *time.Location, toda
 		}
 		if m.AvgKcal > 0 {
 			m.FatPctKcal = m.AvgFatG * 9 / m.AvgKcal * 100
+			m.ProteinPctKcal = m.AvgProteinG * 4 / m.AvgKcal * 100
+			m.CarbsPctKcal = m.AvgCarbsG * 4 / m.AvgKcal * 100
 		}
 	}
 

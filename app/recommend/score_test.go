@@ -9,7 +9,8 @@ func goodResult() Result {
 		Verdict:    Verdict{Code: VerdictFatLossLeanKept, Label: "Fat loss, lean mass kept"},
 		Metrics: Metrics{
 			WeighIns14: 10, RateValid: true, TrendValid: true, LossPctPerWeek: 0.7,
-			LoggedDays: 14, Completeness: 1, NutritionValid: true, ProteinGPerKg: 2.0, FatPctKcal: 28, FatGPerKg: 0.9,
+			LoggedDays: 14, Completeness: 1, NutritionValid: true, ProteinGPerKg: 2.0, AvgProteinG: 170, TrendWeightKg: 85, FatPctKcal: 28, FatGPerKg: 0.9, CarbsGPerKg: 3.5,
+			FFMEstimateValid: true, FFMEstimateKg: 70, KcalPerKgFFM: 34,
 			StrengthValid: true, StrengthPctPerWeek: 0.5,
 			AdherenceValid: true, SessionAdherence: 1, SessionsPerWeek: 4,
 			SetsPerMuscleWeek: map[string]float64{"chest": 12}, MuscleFrequencyWeek: map[string]float64{"chest": 2},
@@ -38,11 +39,11 @@ func TestScoreMissingDataCosts(t *testing.T) {
 	r.Verdict = Verdict{Code: VerdictInsufficient}
 	r.Metrics.DaysSinceWaist = -1
 	sc := ScoreOf(r, DefaultConfig())
-	// Lost: weigh-ins 2.5, rate 15, composition 10, waist 5.
-	if sc.Score != 67 {
-		t.Fatalf("score = %d, want 67", sc.Score)
+	// Lost: weigh-ins 2.5, rate 15, composition 7, waist 5.
+	if sc.Score != 70 {
+		t.Fatalf("score = %d, want 70", sc.Score)
 	}
-	if sc.Coverage != 0.75 {
+	if sc.Coverage != 0.78 {
 		t.Fatalf("coverage = %v", sc.Coverage)
 	}
 	if g := sc.Gaps(); g[0].Name != "Rate of change" || g[0].Status != CheckNoData {
@@ -64,6 +65,43 @@ func TestScoreTooFastLoss(t *testing.T) {
 	for _, c := range sc.Checks {
 		if c.Name == "Rate of change" && c.Status != CheckMissed {
 			t.Fatalf("rate check = %+v", c)
+		}
+	}
+}
+
+func TestScoreDeficitProteinUsesFFM(t *testing.T) {
+	r := goodResult()
+	r.Metrics.AvgProteinG = 136 // 1.6 g/kg BW: enough in maintenance, short of 2.3 g/kg FFM (161 g) in a deficit
+	check := func(res Result) Check {
+		for _, c := range ScoreOf(res, DefaultConfig()).Checks {
+			if c.Name == "Protein" {
+				return c
+			}
+		}
+		t.Fatal("no protein check")
+		return Check{}
+	}
+	if c := check(r); c.Status != CheckPartial {
+		t.Fatalf("deficit: %+v", c)
+	}
+	r.Phase = PhaseMaintenance
+	if c := check(r); c.Status != CheckMet {
+		t.Fatalf("maintenance: %+v", c)
+	}
+}
+
+func TestScoreFatBands(t *testing.T) {
+	cases := []struct {
+		pct, gkg float64
+		want     string
+	}{{28, 0.9, CheckMet}, {15, 0.6, CheckPartial}, {9, 0.3, CheckMissed}, {45, 1.4, CheckPartial}}
+	for _, c := range cases {
+		r := goodResult()
+		r.Metrics.FatPctKcal, r.Metrics.FatGPerKg = c.pct, c.gkg
+		for _, ch := range ScoreOf(r, DefaultConfig()).Checks {
+			if ch.Name == "Dietary fat" && ch.Status != c.want {
+				t.Errorf("fat %.0f%%/%.1f g/kg: %s, want %s", c.pct, c.gkg, ch.Status, c.want)
+			}
 		}
 	}
 }

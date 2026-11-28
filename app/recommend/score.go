@@ -141,33 +141,62 @@ func ScoreOf(res Result, cfg Config) Scorecard {
 	}
 	switch strengthDir(m, cfg) {
 	case "unknown":
-		cs = append(cs, noData("outcome", "Strength", 10, "Unknown: not enough logged sessions per exercise.", 8, 25))
+		cs = append(cs, noData("outcome", "Strength", 8, "Unknown: not enough logged sessions per exercise.", 8, 25))
 	case "down":
-		cs = append(cs, scored("outcome", "Strength", 10, linear(m.StrengthPctPerWeek, -3*cfg.StrengthFlatPct, -cfg.StrengthFlatPct),
+		cs = append(cs, scored("outcome", "Strength", 8, linear(m.StrengthPctPerWeek, -3*cfg.StrengthFlatPct, -cfg.StrengthFlatPct),
 			fmt.Sprintf("Dropping %+.1f %%/week.", m.StrengthPctPerWeek), 8, 25))
 	default:
-		cs = append(cs, scored("outcome", "Strength", 10, 1, fmt.Sprintf("%+.1f %%/week: holding or rising.", m.StrengthPctPerWeek), 8, 25))
+		cs = append(cs, scored("outcome", "Strength", 8, 1, fmt.Sprintf("%+.1f %%/week: holding or rising.", m.StrengthPctPerWeek), 8, 25))
 	}
 	compFrac := map[string]float64{
 		VerdictFatLossLeanKept: 1, VerdictRecomposition: 1, VerdictLeanGain: 0.7, VerdictFatLossLikely: 0.6,
 		VerdictWatchStrength: 0.4, VerdictUnclear: 0.3, VerdictNoDeficit: 0.2, VerdictLeanLossRisk: 0.1, VerdictFatGain: 0,
 	}
 	if f, ok := compFrac[v.Code]; ok && v.Code != VerdictInsufficient {
-		cs = append(cs, scored("outcome", "Body composition", 10, f, v.Label+".", v.Refs...))
+		cs = append(cs, scored("outcome", "Body composition", 7, f, v.Label+".", v.Refs...))
 	} else {
-		cs = append(cs, noData("outcome", "Body composition", 10, "Unknown: needs weight, strength and waist trends.", 28))
+		cs = append(cs, noData("outcome", "Body composition", 7, "Unknown: needs weight, strength and waist trends.", 28))
 	}
 
-	// ── Nutrition (20) ───────────────────────────────────────────────────────────
+	// ── Nutrition (25) ───────────────────────────────────────────────────────────
 	if m.NutritionValid && m.TrendValid {
-		cs = append(cs, scored("nutrition", "Protein", 14, linear(m.ProteinGPerKg, 1.0, cfg.ProteinMinGPerKg),
-			fmt.Sprintf("%.1f g/kg (target ≥%.1f).", m.ProteinGPerKg, cfg.ProteinMinGPerKg), 6, 7, 29))
-		fatFrac := math.Min(linear(m.FatPctKcal, cfg.FatMinPctKcal/2, cfg.FatMinPctKcal), linear(m.FatGPerKg, cfg.FatMinGPerKg/2, cfg.FatMinGPerKg))
-		cs = append(cs, scored("nutrition", "Dietary fat floor", 6, fatFrac,
-			fmt.Sprintf("%.0f %% of kcal, %.2f g/kg (target ≥%.0f %% and ≥%.1f g/kg).", m.FatPctKcal, m.FatGPerKg, cfg.FatMinPctKcal, cfg.FatMinGPerKg), 1, 15))
+		pt := proteinTargetFor(m, phase, cfg)
+		floor := cfg.ProteinFloorGPerKg * m.TrendWeightKg
+		cs = append(cs, scored("nutrition", "Protein", 14, linear(m.AvgProteinG, floor, pt.MinG),
+			fmt.Sprintf("%.0f g/day, %.1f g/kg (target ≥%.0f g). %s.", m.AvgProteinG, m.ProteinGPerKg, pt.MinG, pt.Why), 6, 29, 1, 34, 33))
+
+		// Fat: 20–35 % of kcal (ACSM, IOM AMDR) and ≥0.5 g/kg. Below 20 % costs points fast
+		// (chronic low fat lowers testosterone in men); above 35 % only a little, since at equal
+		// calories the ratio barely changes fat loss.
+		pctFrac := 1.0
+		switch {
+		case m.FatPctKcal < cfg.FatMinPctKcal:
+			pctFrac = linear(m.FatPctKcal, cfg.FatMinPctKcal-10, cfg.FatMinPctKcal)
+		case m.FatPctKcal > cfg.FatHighPctKcal:
+			pctFrac = 1 - 0.5*linear(m.FatPctKcal, cfg.FatHighPctKcal, cfg.FatHighPctKcal+15)
+		}
+		fatFrac := math.Min(pctFrac, linear(m.FatGPerKg, cfg.FatMinGPerKg/2, cfg.FatMinGPerKg))
+		cs = append(cs, scored("nutrition", "Dietary fat", 6, fatFrac,
+			fmt.Sprintf("%.0f %% of kcal, %.2f g/kg (target %.0f–%.0f %% and ≥%.1f g/kg).", m.FatPctKcal, m.FatGPerKg, cfg.FatMinPctKcal, cfg.FatHighPctKcal, cfg.FatMinGPerKg), 31, 35, 37))
+
+		// Carbs: ≥3 g/kg fuels lifting (ACSM light-training band; Iraki ≥3–5). In a deficit low
+		// carbs cost only half, because the carb/fat split barely changes fat loss.
+		carbFrac := linear(m.CarbsGPerKg, 1.5, cfg.CarbsLowGPerKg)
+		if phase == PhaseDeficit {
+			carbFrac = 0.5 + 0.5*carbFrac
+		}
+		cs = append(cs, scored("nutrition", "Carbs for training", 3, carbFrac,
+			fmt.Sprintf("%.1f g/kg, %.0f %% of kcal (target ≥%.0f g/kg).", m.CarbsGPerKg, m.CarbsPctKcal, cfg.CarbsLowGPerKg), 31, 15, 30))
 	} else {
 		cs = append(cs, noData("nutrition", "Protein", 14, "Unknown: not enough logged days.", 6))
-		cs = append(cs, noData("nutrition", "Dietary fat floor", 6, "Unknown: not enough logged days.", 1))
+		cs = append(cs, noData("nutrition", "Dietary fat", 6, "Unknown: not enough logged days.", 31))
+		cs = append(cs, noData("nutrition", "Carbs for training", 3, "Unknown: not enough logged days.", 31))
+	}
+	if lim := cfg.LowIntakeKcalPerKgFFM[cfg.Sex]; m.FFMEstimateValid && m.KcalPerKgFFM > 0 {
+		cs = append(cs, scored("nutrition", "Enough energy", 2, linear(m.KcalPerKgFFM, lim-10, lim),
+			fmt.Sprintf("~%.0f kcal per kg fat-free mass before training (flag below %.0f; approximate).", m.KcalPerKgFFM, lim), 36, 31))
+	} else {
+		cs = append(cs, noData("nutrition", "Enough energy", 2, "Unknown: needs a body-fat trend and logged intake.", 36))
 	}
 
 	// ── Training (15) ────────────────────────────────────────────────────────────

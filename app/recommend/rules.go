@@ -42,10 +42,12 @@ var Catalogue = []CatalogueEntry{
 	{"E3", "energy", "", "Keep calories as they are", []int{1, 2}},
 	{"E5", "energy", "", "Eat at maintenance", []int{10, 12}},
 
-	{"M1", "macros", "protein", "Eat more protein", []int{6, 1, 7, 29}},
-	{"M6", "macros", "fat", "Keep dietary fat at a healthy minimum", []int{1, 15}},
+	{"E6", "energy", "", "Intake is very low for your fat-free mass", []int{36, 31}},
+
+	{"M1", "macros", "protein", "Eat more protein", []int{6, 29, 1, 34, 7}},
+	{"M6", "macros", "fat", "Keep dietary fat at a healthy minimum", []int{31, 35, 37}},
 	{"M4", "macros", "carbs", "Eat more carbs, around training", []int{31, 1}},
-	{"M2", "macros", "", "Protein on target", []int{6}},
+	{"M2", "macros", "", "Protein on target", []int{6, 29, 34}},
 	{"M3", "macros", "", "Take the cut from carbs or fat, never protein", []int{1, 30}},
 	{"M5", "macros", "", "Where to cut: carbs or fat, whichever is higher", []int{30, 31}},
 
@@ -55,7 +57,7 @@ var Catalogue = []CatalogueEntry{
 	{"T8", "training", "consistency", "Get back to your planned sessions", []int{23}},
 	{"T6", "training", "frequency", "Train each muscle at least twice a week", []int{22}},
 	{"T3", "training", "volume", "Add 1–2 sets per muscle group per week", []int{23}},
-	{"T1", "training", "", "Keep progressive overload going", []int{22, 23}},
+	{"T1", "training", "", "Keep progressive overload going", []int{23, 38}},
 	{"T2", "training", "", "Hold loads rather than chase PRs during the deficit", []int{8, 25}},
 }
 
@@ -204,6 +206,7 @@ func Evaluate(in Input, cfg Config) Result {
 		strDir = "unknown"
 	}
 	cutApplies := false
+	lowIntake := m.FFMEstimateValid && m.KcalPerKgFFM > 0 && m.KcalPerKgFFM < cfg.LowIntakeKcalPerKgFFM[cfg.Sex]
 	if !g.weight && !phaseChange {
 		w := m.TrendWeightKg
 		kcalFor := func(pctPerWeek float64) float64 { return pctPerWeek / 100 * w * cfg.KcalPerKg / 7 }
@@ -226,7 +229,7 @@ func Evaluate(in Input, cfg Config) Result {
 				add(rec("E4", "Weight is steady but waist is down and strength up. Keep calories; cutting harder would cost the muscle you're building."))
 			case loss < band.MinPctPerWeek:
 				weeksOK := !m.PhaseKnown || m.WeeksInPhase >= cfg.MinWeeksBeforeCut
-				if phase == PhaseDeficit && weeksOK && !g.nutrition && !recoveryFlag {
+				if phase == PhaseDeficit && weeksOK && !g.nutrition && !recoveryFlag && !lowIntake {
 					step := roundTo(clamp(kcalFor(mid-loss), cfg.CutStepMin, cfg.CutStepMax), 50)
 					add(rec("E1", fmt.Sprintf("Losing %.2f %%/week over 3 weeks (target %.2f–%.2f). Eat %s kcal/day less%s.",
 						loss, band.MinPctPerWeek, band.MaxPctPerWeek, kcalStr(step), target(-step))))
@@ -271,17 +274,16 @@ func Evaluate(in Input, cfg Config) Result {
 	// ── Macros ──────────────────────────────────────────────────────────────────
 	if !g.nutrition && m.NutritionValid && m.TrendValid {
 		w := m.TrendWeightKg
-		if m.ProteinGPerKg < cfg.ProteinMinGPerKg {
-			aim := roundTo(cfg.ProteinAimGPerKg*w, 5)
-			extra := ""
-			if band.Source == "bodyfat" && band.Band >= len(cfg.Bands[cfg.Sex])-1 && m.BodyFatTrendPct > 0 {
-				ffm := w * (1 - m.BodyFatTrendPct/100)
-				extra = fmt.Sprintf(" You're lean, so 2.3–3.1 g/kg of fat-free mass (%.0f–%.0f g) is even better.", 2.3*ffm, 3.1*ffm)
-			}
-			add(rec("M1", fmt.Sprintf("Protein averages %.0f g (%.1f g/kg). Aim for 1.8–2.2 g/kg: about %.0f g/day (+%.0f g).%s",
-				m.AvgProteinG, m.ProteinGPerKg, aim, math.Max(0, aim-m.AvgProteinG), extra)))
+		pt := proteinTargetFor(m, phase, cfg)
+		if m.AvgProteinG < pt.MinG {
+			add(rec("M1", fmt.Sprintf("Protein averages %.0f g (%.1f g/kg). %s: at least %.0f g/day (+%.0f g).",
+				m.AvgProteinG, m.ProteinGPerKg, pt.Why, roundTo(pt.MinG, 5), math.Max(0, roundTo(pt.MinG, 5)-m.AvgProteinG))))
 		} else {
-			add(rec("M2", fmt.Sprintf("Protein averages %.0f g (%.1f g/kg).", m.AvgProteinG, m.ProteinGPerKg)))
+			add(rec("M2", fmt.Sprintf("Protein averages %.0f g (%.1f g/kg); target ≥%.0f g. %s.", m.AvgProteinG, m.ProteinGPerKg, pt.MinG, pt.Why)))
+		}
+		if lim := cfg.LowIntakeKcalPerKgFFM[cfg.Sex]; lowIntake {
+			add(rec("E6", fmt.Sprintf("You eat ~%.0f kcal per kg of estimated fat-free mass; after training, energy availability is lower still. Below ~%.0f, hormones, bone and training suffer. Don't cut further. (Approximate: BIA-based.)",
+				m.KcalPerKgFFM, lim)))
 		}
 		if m.FatPctKcal < cfg.FatMinPctKcal || m.FatGPerKg < cfg.FatMinGPerKg {
 			aim := math.Max(cfg.FatMinGPerKg*w, cfg.FatMinPctKcal/100*m.AvgKcal/9)
@@ -387,6 +389,26 @@ func Evaluate(in Input, cfg Config) Result {
 		}
 	}
 	return res
+}
+
+// ProteinTarget is the daily protein the engine aims for in the current phase.
+type ProteinTarget struct {
+	MinG float64 // full credit at or above
+	Why  string
+}
+
+// proteinTargetFor: in a deficit 2.3 g/kg fat-free mass (Helms 2014, Aragon 2017) when an FFM
+// estimate exists, else 1.8 g/kg body weight (Hector & Phillips 1.6–2.4); otherwise 1.6 g/kg
+// (Morton 2018 plateau).
+func proteinTargetFor(m Metrics, phase string, cfg Config) ProteinTarget {
+	if phase == PhaseDeficit {
+		if m.FFMEstimateValid {
+			return ProteinTarget{cfg.ProteinDeficitGPerKgFFM * m.FFMEstimateKg,
+				fmt.Sprintf("In a deficit, aim for 2.3–3.1 g/kg of fat-free mass (~%.0f kg)", m.FFMEstimateKg)}
+		}
+		return ProteinTarget{cfg.ProteinDeficitGPerKg * m.TrendWeightKg, "In a deficit, aim for 1.8–2.4 g/kg body weight"}
+	}
+	return ProteinTarget{cfg.ProteinMinGPerKg * m.TrendWeightKg, "Aim for 1.6–2.2 g/kg body weight"}
 }
 
 func phaseName(p string) string {
