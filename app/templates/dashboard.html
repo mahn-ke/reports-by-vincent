@@ -11,7 +11,7 @@
 <div class="card mb-3"><div class="card-body d-flex flex-wrap gap-2 align-items-center">
   <div class="me-auto">
     <h6 class="card-subtitle text-body-secondary mb-1">Latest insight · {{.CreatedAt.Local.Format "2 Jan"}}</h6>
-    <div class="fw-semibold">{{.Result.Verdict.Label}}</div>
+    {{$sc := .Score}}<div class="fw-semibold"><span class="{{scoreClass $sc}}">{{$sc.Score}}/100 · {{$sc.Grade}}</span> · {{.Result.Verdict.Label}}</div>
     <div class="small">{{range $i, $a := .Result.Actions}}{{if $i}} · {{end}}{{$a.Title}}{{else}}Nothing to change right now.{{end}}</div>
   </div>
   <a href="/insights/{{.ID}}" class="btn btn-sm btn-outline-primary">Open</a>

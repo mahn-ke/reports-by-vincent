@@ -21,6 +21,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/gorilla/sessions"
+	"github.com/mahn-ke/reports-by-vincent/app/recommend"
 	"golang.org/x/oauth2"
 )
 
@@ -110,13 +111,15 @@ type WorkoutLogEntry struct {
 // --- Template rendering ---
 
 var funcMap = template.FuncMap{
-	"add":       func(a, b int) int { return a + b },
-	"refs":      refsHTML,
-	"phaseName": func(k string) string { return phaseLabels[k] },
-	"pct":       func(f float64) string { return fmt.Sprintf("%.0f %%", f*100) },
-	"f1":        func(f float64) string { return fmt.Sprintf("%.1f", f) },
-	"f2":        func(f float64) string { return fmt.Sprintf("%.2f", f) },
-	"signed":    func(f float64) string { return fmt.Sprintf("%+.2f", f) },
+	"add":        func(a, b int) int { return a + b },
+	"refs":       refsHTML,
+	"phaseName":  func(k string) string { return phaseLabels[k] },
+	"pct":        func(f float64) string { return fmt.Sprintf("%.0f %%", f*100) },
+	"f1":         func(f float64) string { return fmt.Sprintf("%.1f", f) },
+	"f2":         func(f float64) string { return fmt.Sprintf("%.2f", f) },
+	"signed":     func(f float64) string { return fmt.Sprintf("%+.2f", f) },
+	"scoreClass": func(s recommend.Scorecard) string { return "text-" + scoreColor(s) },
+	"scoreBg":    func(s recommend.Scorecard) string { return "bg-" + scoreColor(s) },
 	"seq": func(n int) []int {
 		s := make([]int, n)
 		for i := range s {
@@ -124,6 +127,21 @@ var funcMap = template.FuncMap{
 		}
 		return s
 	},
+}
+
+func scoreColor(s recommend.Scorecard) string {
+	switch {
+	case s.Coverage < 0.6:
+		return "secondary"
+	case s.Score >= 85:
+		return "success"
+	case s.Score >= 70:
+		return "info"
+	case s.Score >= 50:
+		return "warning"
+	default:
+		return "danger"
+	}
 }
 
 func renderTemplate(w http.ResponseWriter, name string, data any) {

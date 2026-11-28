@@ -118,6 +118,9 @@ func TestNewTemplatesRender(t *testing.T) {
 		{"help", `>T8<`, helpPageData{Title: "All recommendations", Catalogue: recommend.Catalogue}},
 		{"help", `id="ref-32"`, helpPageData{Title: "References", References: recommend.References}},
 		{"dashboard", `Latest insight`, dashboardData{Insight: run}},
+		{"dashboard", `/100 · `, dashboardData{Insight: run}},
+		{"insights", `Where the points go`, insightsPageData{CSRF: "tok", Run: run, Decisions: map[string]string{}, Trend: template.JS(`[]`)}},
+		{"insights", `<span class="fs-5 text-body-secondary">/100</span>`, insightsPageData{CSRF: "tok", Run: run, Decisions: map[string]string{}, Trend: template.JS(`[]`)}},
 	}
 	for _, c := range cases {
 		rec := httptest.NewRecorder()

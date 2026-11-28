@@ -59,6 +59,11 @@ type RecommendationRun struct {
 	Actions       []RecAction      `json:"actions"`
 }
 
+// Score rates the run with the current scoring rules (also works for runs stored before scoring existed).
+func (r RecommendationRun) Score() recommend.Scorecard {
+	return recommend.ScoreOf(r.Result, engineConfig())
+}
+
 // phaseForRec maps phase recommendations to the phase that accepting them starts.
 var phaseForRec = map[string]string{
 	"P1": recommend.PhaseDietBreak,
