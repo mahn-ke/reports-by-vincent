@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -23,7 +24,11 @@ type FitXWorker struct {
 	Email      string
 	Password   string
 	APIBaseURL string
+	Health     *SourceHealth
 }
+
+// errFitXBadCredentials means FitX rejected the stored email/password.
+var errFitXBadCredentials = errors.New("FitX rejected the login — update the FITX_PASSWORD secret")
 
 func (w *FitXWorker) Work(ctx context.Context, job *river.Job[FitXArgs]) error {
 	if w.Email == "" || w.Password == "" {
@@ -31,6 +36,20 @@ func (w *FitXWorker) Work(ctx context.Context, job *river.Job[FitXArgs]) error {
 		return nil
 	}
 
+	err := w.sync(ctx)
+	switch {
+	case errors.Is(err, errFitXBadCredentials):
+		w.Health.Fail(ctx, "fitx", ReasonBadCredentials, err)
+		return river.JobCancel(err) // the same password will be rejected again
+	case err != nil:
+		w.Health.Fail(ctx, "fitx", ReasonError, err)
+		return err
+	}
+	w.Health.OK(ctx, "fitx")
+	return nil
+}
+
+func (w *FitXWorker) sync(ctx context.Context) error {
 	cookie, err := fitxLogin(ctx, w.Email, w.Password)
 	if err != nil {
 		return fmt.Errorf("fitx login: %w", err)
@@ -64,6 +83,9 @@ func fitxLogin(ctx context.Context, email, password string) (string, error) {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return "", errFitXBadCredentials
+	}
 
 	for _, c := range resp.Cookies() {
 		if c.Name == "SESSION" {

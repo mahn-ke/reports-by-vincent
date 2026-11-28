@@ -1,0 +1,142 @@
+{{define "title"}}Fix data sources{{end}}
+{{define "content"}}
+<div style="max-width: 46rem">
+{{if .Rows}}
+  <h2 class="mb-3">Data sources</h2>
+  <div class="list-group mb-3">
+    {{range .Rows}}
+    <a href="/fix/{{.Info.Key}}" class="list-group-item list-group-item-action d-flex flex-wrap gap-2 align-items-center">
+      <span class="fw-semibold me-auto">{{.Info.Name}} <span class="text-body-secondary fw-normal small">· {{.Info.Data}}</span></span>
+      {{if not .Known}}<span class="badge text-bg-secondary">no sync yet</span>
+      {{else if eq .Status.State "ok"}}<span class="badge text-bg-success">ok</span>
+      {{else if eq .Status.State "needs_action"}}<span class="badge text-bg-danger">needs you</span>
+      {{else}}<span class="badge text-bg-warning">{{.Status.Reason}}</span>{{end}}
+      {{with .Status.LastSuccessAt}}<span class="small text-body-secondary">last sync {{.Format "2 Jan 15:04"}}</span>{{end}}
+    </a>
+    {{end}}
+  </div>
+  <p class="small text-body-secondary">Notifications link here when a source needs you. <a href="/help/gotify-app-setup">Set up notifications</a></p>
+{{else}}
+  <p class="mb-1"><a href="/fix" class="small">← all sources</a></p>
+  <h2 class="mb-3">{{.Source.Name}}</h2>
+
+  {{if not .Known}}
+  <div class="alert alert-secondary">No sync has reported its status yet.</div>
+  {{else if eq .Status.State "ok"}}
+  <div class="alert alert-success">Syncing fine{{with .Status.LastSuccessAt}} — last success {{.Format "2 Jan 15:04"}}{{end}}. Nothing to do.</div>
+  {{else}}
+  <div class="alert {{if eq .Status.State "needs_action"}}alert-danger{{else}}alert-warning{{end}}">
+    <strong>{{.ReasonText}}</strong>
+    <div class="small mt-1">Since {{.Status.Since.Format "2 Jan 15:04"}}{{with .Status.LastSuccessAt}} · last success {{.Format "2 Jan 15:04"}}{{end}}</div>
+    {{with .Status.Message}}<div class="small mt-1 text-break"><code>{{.}}</code></div>{{end}}
+  </div>
+  {{end}}
+
+  {{if eq .Flash "cookie"}}<div class="alert alert-info">Session saved — a sync is running. Reload in a minute.</div>
+  {{else if eq .Flash "badcookie"}}<div class="alert alert-warning">That doesn't look like a session cookie value. Copy only the value of <code>__Secure-next-auth.session-token</code>.</div>
+  {{else if eq .Flash "error"}}<div class="alert alert-danger">Saving failed — is the API running?</div>{{end}}
+
+  {{if eq .Source.Key "myfitnesspal"}}
+  <div class="card mb-3"><div class="card-body">
+    <h5 class="card-title">On your phone: import via snippet</h5>
+    <ol class="small mb-3">
+      <li>Open <a href="https://www.myfitnesspal.com" target="_blank" rel="noopener">www.myfitnesspal.com</a> in Chrome and log in.</li>
+      <li>Tap <strong>Copy snippet</strong>.</li>
+      <li>In the MyFitnessPal tab, type <code>javascript:</code> into the address bar, then paste, then go.</li>
+    </ol>
+    {{if .Snippet}}
+    <textarea id="snippet" class="visually-hidden" readonly>{{.Snippet}}</textarea>
+    <textarea id="testsnip" class="visually-hidden" readonly>{{.TestSnip}}</textarea>
+    <button type="button" class="btn btn-primary" data-copy="snippet">Copy snippet</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary ms-2" data-copy="testsnip" title="Only checks that MyFitnessPal lets the snippet run">Copy test snippet</button>
+    <span class="copied small text-success ms-2"></span>
+    {{else}}
+    <div class="text-danger small">Could not load the snippet from the jobs service.</div>
+    {{end}}
+    <p class="small text-body-secondary mt-2 mb-0">Imports the last 90 days. iPhone: see <a href="/help/myfitnesspal-session">the guide</a> (needs a bookmark).</p>
+  </div></div>
+
+  <div class="card mb-3"><div class="card-body">
+    <h5 class="card-title">At a computer: paste the session cookie</h5>
+    <p class="small">Repairs the daily sync. In DevTools → Application → Cookies → www.myfitnesspal.com, copy the value of <code>__Secure-next-auth.session-token</code>.</p>
+    <form method="post" action="/fix/myfitnesspal/cookie">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <textarea name="cookie" class="form-control font-monospace small mb-2" rows="3" placeholder="eyJhbGciOi…" autocomplete="off" spellcheck="false" required></textarea>
+      <button type="submit" class="btn btn-outline-primary">Save &amp; sync</button>
+    </form>
+  </div></div>
+
+  {{else if eq .Source.Key "garmin"}}
+  <div class="card mb-3"><div class="card-body" id="garmin">
+    <h5 class="card-title">Log in to Garmin</h5>
+    <p class="small">reports logs in on the server and keeps only the login token. The password field is optional: leave it empty to use the stored one.</p>
+    <div id="g-step1">
+      <input type="password" id="g-password" class="form-control mb-2" placeholder="New password (only if you changed it)" autocomplete="off">
+      <button type="button" class="btn btn-primary" id="g-start">Log in / send code</button>
+    </div>
+    <div id="g-step2" class="d-none">
+      <p class="small mb-2">Garmin sent you a one-time code (check your email).</p>
+      <input type="text" id="g-code" class="form-control mb-2" inputmode="numeric" autocomplete="one-time-code" placeholder="123456">
+      <button type="button" class="btn btn-primary" id="g-finish">Confirm code</button>
+    </div>
+    <div id="g-msg" class="small mt-2"></div>
+  </div></div>
+
+  {{else if eq .Source.Key "wger"}}
+  <div class="card mb-3"><div class="card-body">
+    <h5 class="card-title">Reconnect wger</h5>
+    {{if .WgerOAuth}}<a href="/wger/connect" class="btn btn-primary">Connect wger</a>
+    {{else}}<p class="text-danger small mb-0">WGER_OAUTH_CLIENT_ID/SECRET are not configured, so reconnecting is disabled.</p>{{end}}
+  </div></div>
+
+  {{else if eq .Source.Key "fitx"}}
+  <div class="card mb-3"><div class="card-body">
+    <h5 class="card-title">Update the FitX password</h5>
+    <p class="small mb-1">FitX has no web login reports could proxy. Update the secret and redeploy:</p>
+    <code class="small d-block text-break">./set-github-secrets.sh mahn-ke/reports-by-vincent FITX_PASSWORD -</code>
+  </div></div>
+  {{end}}
+
+  <p class="small"><a href="/help/{{.Source.Help}}">Step-by-step guide</a> · <a href="/help/stale-data">Troubleshooting</a></p>
+{{end}}
+</div>
+{{end}}
+{{define "scripts"}}
+<script>
+const CSRF = {{.CSRF}};
+document.querySelectorAll('[data-copy]').forEach(btn => btn.addEventListener('click', async () => {
+  const ta = document.getElementById(btn.dataset.copy);
+  try { await navigator.clipboard.writeText(ta.value); }
+  catch { ta.classList.remove('visually-hidden'); ta.select(); document.execCommand('copy'); ta.classList.add('visually-hidden'); }
+  document.querySelector('.copied').textContent = 'Copied — now type javascript: in the MyFitnessPal tab and paste.';
+}));
+
+const g = document.getElementById('garmin');
+if (g) {
+  let nonce = '';
+  const msg = (t, cls) => { const m = document.getElementById('g-msg'); m.className = 'small mt-2 ' + (cls || ''); m.textContent = t; };
+  const post = async body => {
+    const r = await fetch('/fix/garmin/login', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': CSRF}, body: JSON.stringify(body)});
+    let j = {}; try { j = await r.json(); } catch {}
+    return [r.status, j];
+  };
+  const done = () => { msg('Logged in. Fetching the last 30 days now.', 'text-success'); document.getElementById('g-step2').classList.add('d-none'); };
+  document.getElementById('g-start').addEventListener('click', async () => {
+    msg('Logging in…');
+    const pw = document.getElementById('g-password').value;
+    const [s, j] = await post(pw ? {password: pw} : {});
+    document.getElementById('g-password').value = '';
+    if (s === 200) return done();
+    if (s === 428 && j.nonce) { nonce = j.nonce; document.getElementById('g-step2').classList.remove('d-none'); return msg(''); }
+    msg((j.error || 'Login failed') + (j.code ? ' (' + j.code + ')' : ''), 'text-danger');
+  });
+  document.getElementById('g-finish').addEventListener('click', async () => {
+    msg('Checking the code…');
+    const [s, j] = await post({nonce, mfa_code: document.getElementById('g-code').value});
+    if (s === 200) return done();
+    document.getElementById('g-step2').classList.add('d-none');
+    msg((j.error || 'Code rejected') + ' Tap "Log in / send code" again.', 'text-danger');
+  });
+}
+</script>
+{{end}}

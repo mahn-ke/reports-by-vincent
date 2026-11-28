@@ -55,14 +55,19 @@ func (h *Handler) ListBody(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(measurements)
 }
 
+// UpsertBody stores measurements and answers {"inserted": [...]} with the measured_at of rows that
+// did not exist before, so the caller can react to new weigh-ins.
 func (h *Handler) UpsertBody(w http.ResponseWriter, r *http.Request) {
 	var entries []BodyInput
 	if err := json.NewDecoder(r.Body).Decode(&entries); err != nil {
 		http.Error(w, "invalid JSON", http.StatusBadRequest)
 		return
 	}
+	inserted := []time.Time{}
 	for _, e := range entries {
-		_, err := h.db.Exec(r.Context(), `
+		var at time.Time
+		var isNew bool
+		err := h.db.QueryRow(r.Context(), `
 			INSERT INTO body_measurements
 				(measured_at, weight, bmi, body_fat, skeletal_muscle_mass, bone_mass, body_water)
 			VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -72,12 +77,16 @@ func (h *Handler) UpsertBody(w http.ResponseWriter, r *http.Request) {
 				body_fat             = EXCLUDED.body_fat,
 				skeletal_muscle_mass = EXCLUDED.skeletal_muscle_mass,
 				bone_mass            = EXCLUDED.bone_mass,
-				body_water           = EXCLUDED.body_water`,
-			e.MeasuredAt, e.Weight, e.BMI, e.BodyFat, e.SkeletalMuscleMass, e.BoneMass, e.BodyWater)
+				body_water           = EXCLUDED.body_water
+			RETURNING measured_at, (xmax = 0)`,
+			e.MeasuredAt, e.Weight, e.BMI, e.BodyFat, e.SkeletalMuscleMass, e.BoneMass, e.BodyWater).Scan(&at, &isNew)
 		if err != nil {
 			http.Error(w, "upsert failed", http.StatusInternalServerError)
 			return
 		}
+		if isNew {
+			inserted = append(inserted, at)
+		}
 	}
-	w.WriteHeader(http.StatusOK)
+	writeJSON(w, map[string]any{"inserted": inserted})
 }

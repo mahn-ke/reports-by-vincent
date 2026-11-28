@@ -1,0 +1,38 @@
+{{define "title"}}{{.Title}}{{end}}
+{{define "content"}}
+<div class="help" style="max-width: 46rem">
+  {{if .Articles}}
+  <h2 class="mb-3">Help</h2>
+  <div class="list-group mb-3">
+    {{range .Articles}}<a class="list-group-item list-group-item-action" href="/help/{{.Slug}}">{{.Title}}</a>{{end}}
+    <a class="list-group-item list-group-item-action" href="/help/recommendations">All recommendations the engine can give</a>
+    <a class="list-group-item list-group-item-action" href="/help/references">Scientific references</a>
+  </div>
+  <p class="small"><a href="/fix">Data source status</a></p>
+  {{else if .Catalogue}}
+  <p class="mb-1"><a href="/help" class="small">← help</a></p>
+  <h2 class="mb-3">All recommendations</h2>
+  <p class="small text-body-secondary">Everything the engine can suggest, in the order it checks: data → recovery → phase → energy → macros → training. At most two actions per analysis, one per lever; an accepted change holds its lever for 2 weeks.</p>
+  <table>
+    <thead><tr><th>ID</th><th>Category</th><th>Recommendation</th></tr></thead>
+    <tbody>{{range .Catalogue}}<tr><td>{{.ID}}</td><td>{{.Category}}</td><td>{{.Title}} {{refs .Refs}}</td></tr>{{end}}</tbody>
+  </table>
+  {{else if .References}}
+  <p class="mb-1"><a href="/help" class="small">← help</a></p>
+  <h2 class="mb-3">References</h2>
+  <p class="small text-body-secondary">The superscript numbers on insights point here. Thresholds in the engine are heuristics derived from these papers, not values the papers prescribe.</p>
+  <ol class="small">
+    {{range .References}}<li id="ref-{{.N}}" value="{{.N}}" class="mb-2">{{.Citation}}</li>{{end}}
+  </ol>
+  {{else}}
+  <p class="mb-1"><a href="/help" class="small">← help</a></p>
+  {{.Body}}
+  {{end}}
+</div>
+<style>
+  .help table { width: 100%; margin-bottom: 1rem; font-size: .875rem; }
+  .help th, .help td { border-bottom: 1px solid var(--bs-border-color); padding: .35rem .5rem; vertical-align: top; }
+  .help code { word-break: break-word; }
+  .help li:target { background: var(--bs-warning-bg-subtle); }
+</style>
+{{end}}

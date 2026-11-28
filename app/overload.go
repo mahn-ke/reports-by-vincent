@@ -70,6 +70,14 @@ type CalendarGroup struct {
 	compared bool
 }
 
+// SwitchInfo marks the first session of a plan day after a programme switch: its muscle groups are
+// compared with the most similar day before the switch, not each exercise with its own last time.
+type SwitchInfo struct {
+	FromDate    string `json:"fromDate"`
+	FromPlanDay string `json:"fromPlanDay,omitempty"`
+	FromRoutine int    `json:"fromRoutine,omitempty"`
+}
+
 type CalendarDay struct {
 	Date        string             `json:"date"`
 	Type        string             `json:"type"`   // push | pull | legs | full | upper | ""
@@ -82,6 +90,7 @@ type CalendarDay struct {
 	GroupsTotal int                `json:"groupsTotal"`
 	Groups      []CalendarGroup    `json:"groups"`
 	Exercises   []CalendarExercise `json:"exercises"`
+	Switch      *SwitchInfo        `json:"switch,omitempty"`
 }
 
 // setVolume is the volume of one set as in the app: weight × repetitions, the repetitions without weight.
@@ -103,8 +112,23 @@ func compareVolumes(cur, base float64) string {
 	}
 }
 
+// Exercises with more primary muscles than this, or in the cardio category, train "everything"
+// (e.g. the rowing machine) and count towards no group. Same rule as the wger app.
+const (
+	maxGroupMuscles = 4
+	cardioCategory  = "Cardio"
+)
+
+// switchCandidates is how many training days before a programme switch are searched for the day
+// most similar to the first one after it, as in the app.
+const switchCandidates = 14
+
 // muscleGroups are the groups an exercise counts towards: its primary muscles, else its category.
+// None for cardio and exercises with more than maxGroupMuscles primary muscles.
 func muscleGroups(ex WorkoutExercise) []string {
+	if ex.Category == cardioCategory {
+		return nil
+	}
 	seen := map[string]bool{}
 	var out []string
 	for _, m := range ex.Muscles {
@@ -113,6 +137,9 @@ func muscleGroups(ex WorkoutExercise) []string {
 			out = append(out, m)
 		}
 	}
+	if len(out) > maxGroupMuscles {
+		return nil
+	}
 	if len(out) == 0 {
 		if ex.Category != "" {
 			return []string{ex.Category}
@@ -120,6 +147,23 @@ func muscleGroups(ex WorkoutExercise) []string {
 		return []string{"Other"}
 	}
 	return out
+}
+
+// groupOverlap is the Jaccard overlap of two sets of muscle groups, 0 when both are empty.
+func groupOverlap(a, b map[string]float64) float64 {
+	union := len(a)
+	inter := 0
+	for g := range b {
+		if _, ok := a[g]; ok {
+			inter++
+		} else {
+			union++
+		}
+	}
+	if union == 0 {
+		return 0
+	}
+	return float64(inter) / float64(union)
 }
 
 // plannedSets is the number of sets planned for exerciseID on plan day p in iteration it: per slot
@@ -212,6 +256,17 @@ func buildCalendar(entries []WorkoutLogEntry, exercises []WorkoutExercise, sessi
 
 	lastDate := map[int]string{} // exercise -> date of its previous session
 	planVisits := map[int]int{}  // plan day id -> times trained so far (its iteration)
+
+	// Programme switches: the training days so far with their muscle group volumes, the routine
+	// of the current run (consecutive plan-matched days of one routine) and where it began.
+	type pastDay struct {
+		date, planDay string
+		routineID     int
+		volumes       map[string]float64
+	}
+	var history []pastDay
+	runRoutine, runStart := 0, 0
+	runVisited := map[int]bool{} // plan days trained in the current run
 	out := make([]CalendarDay, 0, len(dates))
 	for _, date := range dates {
 		d := days[date]
@@ -232,6 +287,45 @@ func buildCalendar(entries []WorkoutLogEntry, exercises []WorkoutExercise, sessi
 		} else if d.sessionType != "" {
 			cd.Type, cd.Source = d.sessionType, sourceSession
 		}
+
+		// Today's volume per muscle group, every set
+		volumes := map[string]float64{}
+		for _, id := range d.order {
+			for _, g := range muscleGroups(exByID[id]) {
+				for _, s := range d.sets[id] {
+					volumes[g] += setVolume(s.weight, s.reps)
+				}
+			}
+		}
+
+		// The first session of a plan day after a programme switch is compared per muscle group
+		// with the most similar day before the switch, as in the app
+		var switchBase map[string]float64
+		if plan != nil {
+			if plan.RoutineID != runRoutine {
+				// The first run has nothing before it to switch from
+				runRoutine, runStart, runVisited = plan.RoutineID, len(history), map[int]bool{}
+			}
+			if !runVisited[plan.DayID] {
+				best, bestOverlap := -1, 0.0
+				for i := runStart - 1; i >= 0 && i >= runStart-switchCandidates; i-- {
+					if o := groupOverlap(volumes, history[i].volumes); o > bestOverlap+overloadEpsilon {
+						best, bestOverlap = i, o
+					}
+				}
+				if best >= 0 {
+					h := history[best]
+					cd.Switch = &SwitchInfo{FromDate: h.date, FromPlanDay: h.planDay, FromRoutine: h.routineID}
+					switchBase = h.volumes
+				}
+			}
+			runVisited[plan.DayID] = true
+		}
+		past := pastDay{date: date, volumes: volumes}
+		if plan != nil {
+			past.planDay, past.routineID = plan.Name, plan.RoutineID
+		}
+		history = append(history, past)
 
 		groupIdx := map[string]int{}
 		for _, id := range d.order {
@@ -280,15 +374,26 @@ func buildCalendar(entries []WorkoutLogEntry, exercises []WorkoutExercise, sessi
 				ce.Baseline, ce.BaselineSets, ce.PrevDate = &base, n, prevDate
 				ce.Status = compareVolumes(ce.Volume, base)
 
-				for _, name := range ce.Groups {
-					g := group(name)
-					g.Volume += ce.Volume
-					g.Baseline += base
-					g.compared = true
+				if switchBase == nil {
+					for _, name := range ce.Groups {
+						g := group(name)
+						g.Volume += ce.Volume
+						g.Baseline += base
+						g.compared = true
+					}
 				}
 			}
 			lastDate[id] = date
 			cd.Exercises = append(cd.Exercises, roundExercise(ce))
+		}
+
+		if switchBase != nil {
+			for i := range cd.Groups {
+				g := &cd.Groups[i]
+				if base, ok := switchBase[g.Name]; ok && base > 0 {
+					g.Volume, g.Baseline, g.compared = volumes[g.Name], base, true
+				}
+			}
 		}
 
 		up, down, total := 0, 0, 0

@@ -2,7 +2,8 @@
 # Local env vars required: DB_PASSWORD, SESSION_SECRET, OAUTH_CLIENT_ID,
 #   OAUTH_CLIENT_SECRET, OAUTH_NAME,
 #   MFP_COOKIE, FITX_EMAIL, FITX_PASSWORD, GARMIN_EMAIL, GARMIN_PASSWORD,
-#   WGER_OAUTH_CLIENT_ID, WGER_OAUTH_CLIENT_SECRET (wger OAuth app for "Connect wger")
+#   WGER_OAUTH_CLIENT_ID, WGER_OAUTH_CLIENT_SECRET (wger OAuth app for "Connect wger"),
+#   GOTIFY_TOKEN (Gotify app token from infrastructure/gotify.tf; notifications are off without it)
 
 services:
   nginx:
@@ -56,6 +57,8 @@ services:
       APP_BASE_URL: ${APP_BASE_URL:-https://reports.by.vincent.mahn.ke}
       SESSION_SECRET: ${SESSION_SECRET}
       JOBS_URL: http://jobs:8080
+      TZ: Europe/Berlin
+      PROFILE_SEX: ${PROFILE_SEX:-}
       WGER_URL: https://fitness.by.vincent.mahn.ke
       WGER_OAUTH_CLIENT_ID: ${WGER_OAUTH_CLIENT_ID}
       WGER_OAUTH_CLIENT_SECRET: ${WGER_OAUTH_CLIENT_SECRET}
@@ -75,6 +78,10 @@ services:
       DATABASE_URL: postgres://reports:${DB_PASSWORD}@db:5432/reports
       API_INTERNAL_URL: http://api:8080
       GARMIN_URL: http://garmin:8080
+      APP_BASE_URL: ${APP_BASE_URL:-https://reports.by.vincent.mahn.ke}
+      GOTIFY_URL: https://notifications.by.vincent.mahn.ke
+      GOTIFY_TOKEN: ${GOTIFY_TOKEN}
+      TZ: Europe/Berlin
       MFP_COOKIE: ${MFP_COOKIE}
       FITX_EMAIL: ${FITX_EMAIL}
       FITX_PASSWORD: ${FITX_PASSWORD}
@@ -91,6 +98,10 @@ services:
     environment:
       GARMIN_EMAIL: ${GARMIN_EMAIL}
       GARMIN_PASSWORD: ${GARMIN_PASSWORD}
+      GARMIN_TOKENSTORE: /data/garmin-tokens
+    volumes:
+      - garmin_tokens:/data
 
 volumes:
   postgres_data:
+  garmin_tokens:

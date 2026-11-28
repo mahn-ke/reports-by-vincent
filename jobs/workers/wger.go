@@ -30,9 +30,13 @@ type WgerWorker struct {
 	ClientID     string
 	ClientSecret string
 	APIBaseURL   string
+	Health       *SourceHealth
 }
 
 var errWgerNotConnected = errors.New("wger not connected")
+
+// errWgerReconnect means the refresh token was rejected; only "Connect wger" can fix that.
+var errWgerReconnect = errors.New("wger rejected the refresh token — reconnect wger in reports")
 
 // wger API types
 
@@ -134,8 +138,14 @@ func (w *WgerWorker) Work(ctx context.Context, job *river.Job[WgerArgs]) error {
 	case errors.Is(err, errWgerNotConnected):
 		slog.Warn("wger not connected — open /workout/calendar in reports and click \"Connect wger\"; skipping")
 		p.finish(ctx, "skipped", "wger is not connected")
+		w.Health.Fail(ctx, "wger", ReasonReconnect, err)
 		return nil
+	case errors.Is(err, errWgerReconnect):
+		p.finish(ctx, "failed", err.Error())
+		w.Health.Fail(ctx, "wger", ReasonReconnect, err)
+		return river.JobCancel(err)
 	case err != nil:
+		w.Health.Fail(ctx, "wger", ReasonError, err)
 		msg := err.Error()
 		if job.Attempt < job.MaxAttempts {
 			msg += fmt.Sprintf(" (attempt %d of %d, retrying automatically)", job.Attempt, job.MaxAttempts)
@@ -143,6 +153,7 @@ func (w *WgerWorker) Work(ctx context.Context, job *river.Job[WgerArgs]) error {
 		p.finish(ctx, "failed", msg)
 		return err
 	}
+	w.Health.OK(ctx, "wger")
 	return nil
 }
 
@@ -362,11 +373,14 @@ func planDays(days []wgerDay, slots []wgerSlot, entries []wgerSlotEntry, setsCon
 }
 
 // primaryMuscles returns wger's primary muscles, or the curated override while wger lists none.
+// A Replace override corrects wrong tags and always wins.
 func primaryMuscles(uuid string, fromWger []string) []string {
 	o, ok := muscleOverrides[uuid]
 	switch {
 	case !ok:
 		return fromWger
+	case o.Replace:
+		return o.Primary
 	case len(fromWger) > 0:
 		slog.Info("wger now lists muscles for an overridden exercise; the override is obsolete", "exercise", o.Name, "uuid", uuid, "muscles", fromWger)
 		return fromWger
@@ -416,7 +430,10 @@ func (w *WgerWorker) accessToken(ctx context.Context) (string, error) {
 	body, _ := io.ReadAll(tresp.Body)
 	if tresp.StatusCode != http.StatusOK {
 		// Do not log the body verbatim beyond the error code; it may echo token material.
-		return "", fmt.Errorf("wger token refresh returned %d — reconnect wger in reports", tresp.StatusCode)
+		if tresp.StatusCode == http.StatusBadRequest || tresp.StatusCode == http.StatusUnauthorized {
+			return "", fmt.Errorf("%w (status %d)", errWgerReconnect, tresp.StatusCode)
+		}
+		return "", fmt.Errorf("wger token refresh returned %d", tresp.StatusCode)
 	}
 	var fresh struct {
 		AccessToken  string `json:"access_token"`

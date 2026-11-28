@@ -28,12 +28,12 @@ import (
 var templatesFS embed.FS
 
 type App struct {
-	store         *sessions.CookieStore
-	oauth2Config  *oauth2.Config
-	oidcVerifier  *oidc.IDTokenVerifier
-	apiURL        string
-	providerName  string
-	baseURL       string
+	store        *sessions.CookieStore
+	oauth2Config *oauth2.Config
+	oidcVerifier *oidc.IDTokenVerifier
+	apiURL       string
+	providerName string
+	baseURL      string
 	// wger OAuth client ("Connect wger"); nil when WGER_OAUTH_CLIENT_ID/SECRET are unset.
 	wgerOAuth *oauth2.Config
 	jobsURL   string
@@ -101,16 +101,29 @@ type PlanEntry struct {
 type WorkoutLogEntry struct {
 	LoggedAt    *time.Time `json:"logged_at"`
 	SessionID   *string    `json:"session_id"`
-	ExerciseID  int     `json:"exercise_id"`
-	Date        string  `json:"date"`
-	Weight      float64 `json:"weight"`
-	Repetitions int     `json:"repetitions"`
+	ExerciseID  int        `json:"exercise_id"`
+	Date        string     `json:"date"`
+	Weight      float64    `json:"weight"`
+	Repetitions int        `json:"repetitions"`
 }
 
 // --- Template rendering ---
 
 var funcMap = template.FuncMap{
-	"add": func(a, b int) int { return a + b },
+	"add":       func(a, b int) int { return a + b },
+	"refs":      refsHTML,
+	"phaseName": func(k string) string { return phaseLabels[k] },
+	"pct":       func(f float64) string { return fmt.Sprintf("%.0f %%", f*100) },
+	"f1":        func(f float64) string { return fmt.Sprintf("%.1f", f) },
+	"f2":        func(f float64) string { return fmt.Sprintf("%.2f", f) },
+	"signed":    func(f float64) string { return fmt.Sprintf("%+.2f", f) },
+	"seq": func(n int) []int {
+		s := make([]int, n)
+		for i := range s {
+			s[i] = i + 1
+		}
+		return s
+	},
 }
 
 func renderTemplate(w http.ResponseWriter, name string, data any) {
@@ -198,6 +211,7 @@ func (a *App) isAuthenticated(r *http.Request) bool {
 func (a *App) requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !a.isAuthenticated(r) {
+			a.rememberNext(w, r)
 			http.Redirect(w, r, "/login", http.StatusFound)
 			return
 		}
@@ -292,10 +306,11 @@ func (a *App) handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	sess.Values["auth_type"] = "oidc"
 	sess.Save(r, w)
 
+	next, _ := stateSess.Values["next"].(string)
 	stateSess.Options.MaxAge = -1
 	stateSess.Save(r, w)
 
-	http.Redirect(w, r, "/", http.StatusFound)
+	http.Redirect(w, r, safeNext(next), http.StatusFound)
 }
 
 func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -315,6 +330,8 @@ type dashboardData struct {
 	LastWeightDate string
 	TrainingTotal  int
 	LastTrainDate  string
+	Issues         []fixRow
+	Insight        *RecommendationRun
 }
 
 func (a *App) handleDashboard(w http.ResponseWriter, r *http.Request) {
@@ -342,10 +359,30 @@ func (a *App) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	if len(training) > 0 {
 		data.LastTrainDate = training[len(training)-1].Date
 	}
+	statuses := a.sourceStatuses(r)
+	for _, s := range sources {
+		if st, ok := statuses[s.Key]; ok && st.State != "ok" {
+			data.Issues = append(data.Issues, fixRow{Info: s, Status: st, Known: true})
+		}
+	}
+	var run RecommendationRun
+	if _, err := a.apiGetStatus(r.Context(), "/internal/recommendation-runs/latest", &run); err == nil {
+		data.Insight = &run
+	}
 	renderTemplate(w, "dashboard", data)
 }
 
+type mfpSyncStatus struct {
+	State         string     `json:"state"`
+	Message       string     `json:"message"`
+	Days          int        `json:"days"`
+	LastSuccessAt *time.Time `json:"last_success_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
 type nutritionPageData struct {
+	Status   mfpSyncStatus
+	Flash    string
 	Entries  []NutritionLog
 	Labels   template.JS
 	Calories template.JS
@@ -380,7 +417,14 @@ func (a *App) handleNutrition(w http.ResponseWriter, r *http.Request) {
 	fatsJ, _ := json.Marshal(fats)
 	protsJ, _ := json.Marshal(proteins)
 
+	var status mfpSyncStatus
+	if err := a.apiGet(r.Context(), "/internal/mfp/sync-status", &status); err != nil || status.State == "" {
+		status.State = "none"
+	}
+
 	renderTemplate(w, "nutrition", nutritionPageData{
+		Status:   status,
+		Flash:    r.URL.Query().Get("mfp"),
 		Entries:  entries,
 		Labels:   template.JS(labelsJ),
 		Calories: template.JS(calsJ),
@@ -673,6 +717,23 @@ func (a *App) handleWgerSyncStatus(w http.ResponseWriter, r *http.Request) {
 	io.Copy(w, io.LimitReader(resp.Body, 64<<10))
 }
 
+// handleMFPResync queues a MyFitnessPal sync now instead of waiting for the daily run.
+func (a *App) handleMFPResync(w http.ResponseWriter, r *http.Request) {
+	flash := "queued"
+	resp, err := http.Post(a.jobsURL+"/trigger/myfitnesspal", "application/json", nil)
+	if err != nil {
+		slog.Warn("triggering MFP sync failed", "err", err)
+		flash = "error"
+	} else {
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusAccepted {
+			slog.Warn("triggering MFP sync failed", "status", resp.StatusCode)
+			flash = "error"
+		}
+	}
+	http.Redirect(w, r, "/nutrition?mfp="+flash, http.StatusFound)
+}
+
 type calendarPageData struct {
 	Days         template.JS
 	SyncStatus   template.JS
@@ -726,10 +787,10 @@ func main() {
 	}
 
 	app := &App{
-		store:         store,
-		apiURL:        os.Getenv("API_URL"),
-		providerName:  os.Getenv("OIDC_PROVIDER_NAME"),
-		baseURL:       os.Getenv("APP_BASE_URL"),
+		store:        store,
+		apiURL:       os.Getenv("API_URL"),
+		providerName: os.Getenv("OIDC_PROVIDER_NAME"),
+		baseURL:      os.Getenv("APP_BASE_URL"),
 	}
 	if app.apiURL == "" {
 		app.apiURL = "http://api:8080"
@@ -798,6 +859,7 @@ func main() {
 		r.Use(app.requireAuth)
 		r.Get("/", app.handleDashboard)
 		r.Get("/nutrition", app.handleNutrition)
+		r.Post("/nutrition/resync", app.handleMFPResync)
 		r.Get("/training", app.handleTraining)
 		r.Get("/body", app.handleBody)
 		r.Get("/workout", app.handleWorkout)
@@ -806,6 +868,28 @@ func main() {
 		r.Get("/wger/callback", app.handleWgerCallback)
 		r.Post("/wger/resync", app.handleWgerResync)
 		r.Get("/wger/sync-status", app.handleWgerSyncStatus)
+
+		// Help / knowledge base.
+		r.Get("/help", app.handleHelpIndex)
+		r.Get("/help/{slug}", app.handleHelp)
+
+		// Fix pages (targets of "source needs you" notifications), check-ins and insights.
+		r.Group(func(r chi.Router) {
+			r.Use(app.requireCSRF)
+			r.Get("/fix", app.handleFixIndex)
+			r.Get("/fix/myfitnesspal/import", app.handleMFPImportPage)
+			r.Post("/fix/myfitnesspal/import", app.handleMFPImport)
+			r.Post("/fix/myfitnesspal/cookie", app.handleMFPCookie)
+			r.Post("/fix/garmin/login", app.handleGarminLogin)
+			r.Get("/fix/{source}", app.handleFix)
+			r.Get("/checkin/{id}", app.handleCheckin)
+			r.Post("/checkin/{id}", app.handleCheckinSubmit)
+			r.Get("/insights", app.handleInsights)
+			r.Post("/insights/run", app.handleInsightsRun)
+			r.Post("/insights/phase", app.handleInsightsPhase)
+			r.Get("/insights/{id}", app.handleInsights)
+			r.Post("/insights/{id}/decide", app.handleInsightsDecide)
+		})
 	})
 
 	slog.Info("App listening on :8080")

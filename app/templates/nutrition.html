@@ -1,6 +1,28 @@
 {{define "title"}}Nutrition{{end}}
 {{define "content"}}
-<h2 class="mb-4">Nutrition</h2>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h2 class="mb-0 me-auto">Nutrition</h2>
+  <span class="text-body-secondary small">
+    MyFitnessPal:
+    {{with .Status.LastSuccessAt}}last synced {{.Format "2006-01-02 15:04"}}{{else}}never synced{{end}}
+    {{if eq .Status.State "running"}}· syncing…{{end}}
+  </span>
+  <form method="post" action="/nutrition/resync" class="m-0">
+    <button type="submit" class="btn btn-sm btn-outline-secondary">Resync</button>
+  </form>
+</div>
+{{if eq .Flash "queued"}}
+<div class="alert alert-info py-2">Sync queued — reload in a few seconds.</div>
+{{else if eq .Flash "error"}}
+<div class="alert alert-danger py-2">Could not reach the jobs service to start a sync.</div>
+{{end}}
+{{if eq .Status.State "failed"}}
+<div class="alert alert-warning py-2">
+  <strong>MyFitnessPal sync failed</strong> ({{.Status.UpdatedAt.Format "2006-01-02 15:04"}}): {{.Status.Message}}
+</div>
+{{else if eq .Status.State "skipped"}}
+<div class="alert alert-secondary py-2">MyFitnessPal sync is off: {{.Status.Message}}</div>
+{{end}}
 <div class="card mb-4">
   <div class="card-body">
     <canvas id="calChart" height="80"></canvas>

@@ -258,3 +258,112 @@ func TestGroupsHitIncludeFirstTime(t *testing.T) {
 		t.Errorf("day = %s %d/%d, want up 1/1 (first-time groups don't count)", d.Status, d.GroupsUp, d.GroupsTotal)
 	}
 }
+
+// A programme switch: the first session of each plan day of the new routine is compared per muscle
+// group with the most similar day of the previous routine, not each exercise with its own last
+// time. The second session of a day is back to the usual per-exercise comparison.
+func TestProgrammeSwitchComparesMuscleGroups(t *testing.T) {
+	exercises := []WorkoutExercise{
+		{ID: 379, Name: "Chest Press", Muscles: []string{"Chest"}},
+		{ID: 1352, Name: "Lateral Raise", Muscles: []string{"Shoulders"}},
+		{ID: 158, Name: "Lat Pulldown", Muscles: []string{"Lats"}},
+		{ID: 543, Name: "Shoulder Press", Muscles: []string{"Shoulders"}},
+		{ID: 323, Name: "Cable Cross-over", Muscles: []string{"Chest"}},
+		{ID: 1417, Name: "Half-Kneeling Pulldown", Muscles: []string{"Lats"}},
+		{ID: 194, Name: "Dips", Muscles: []string{"Triceps"}},
+	}
+	plan := func(routine int, name string, dayID int, exs ...int) WorkoutPlanDay {
+		sets := map[int][][2]int{}
+		for _, e := range exs {
+			sets[e] = [][2]int{{1, 2}}
+		}
+		p := planWithSets(name, dayID, sets)
+		p.RoutineID = routine
+		return p
+	}
+	plans := []WorkoutPlanDay{
+		plan(2, "Push", 3, 379, 1352), plan(2, "Pull", 4, 158),
+		plan(4, "Push", 11, 379, 543, 323), plan(4, "Pull", 12, 1417),
+	}
+
+	b := &logBuilder{}
+	// Previous programme: heavy and few repetitions. Chest 1200, shoulders 160, lats 1440.
+	b.add("2026-11-20", 379, 60, 5, 5, 5, 5).add("2026-11-20", 1352, 5, 8, 8, 8, 8)
+	b.add("2026-11-22", 158, 60, 6, 6, 6, 6).add("2026-11-22", 194, 0, 10, 10)
+	// New programme, push first: chest 960 + 375 = 1335, shoulders 360. The chest press alone is
+	// below its own last time (960 vs 1200), the muscle group is not.
+	b.add("2026-11-30", 379, 40, 12, 12).add("2026-11-30", 543, 15, 12, 12).add("2026-11-30", 323, 12.5, 15, 15)
+	// Dips were last done on the pull day, which isn't the one compared: triceps is new today
+	b.add("2026-11-30", 194, 0, 12, 12)
+	// Pull for the first time: lats 2 × 12 × 50 = 1200 < 1440
+	b.add("2026-12-02", 1417, 50, 12, 12)
+	// Push again: no switch any more, each exercise against 2026-11-30
+	b.add("2026-12-07", 379, 42.5, 12, 12).add("2026-12-07", 543, 15, 12, 12).add("2026-12-07", 323, 12.5, 15, 15)
+
+	days := buildCalendar(b.entries, exercises, nil, plans)
+	byDate := map[string]CalendarDay{}
+	for _, d := range days {
+		byDate[d.Date] = d
+	}
+	group := func(d CalendarDay, name string) CalendarGroup {
+		for _, g := range d.Groups {
+			if g.Name == name {
+				return g
+			}
+		}
+		t.Fatalf("%s: no group %s", d.Date, name)
+		return CalendarGroup{}
+	}
+
+	push := byDate["2026-11-30"]
+	if push.Switch == nil || push.Switch.FromDate != "2026-11-20" || push.Switch.FromPlanDay != "Push" || push.Switch.FromRoutine != 2 {
+		t.Fatalf("first push day switch = %+v, want compared with the push day of 2026-11-20", push.Switch)
+	}
+	if g := group(push, "Chest"); g.Volume != 1335 || g.Baseline != 1200 || g.Status != statusUp {
+		t.Errorf("chest = %+v, want 1335 vs 1200: up", g)
+	}
+	if g := group(push, "Shoulders"); g.Volume != 360 || g.Baseline != 160 || g.Status != statusUp {
+		t.Errorf("shoulders = %+v, want 360 vs 160: up", g)
+	}
+	if g := group(push, "Triceps"); g.Status != statusFirst {
+		t.Errorf("triceps = %+v, want first: not trained on the compared day", g)
+	}
+	if push.Status != statusUp || push.GroupsTotal != 2 {
+		t.Errorf("first push day = %s over %d groups, want up over chest and shoulders", push.Status, push.GroupsTotal)
+	}
+
+	pull := byDate["2026-12-02"]
+	if pull.Switch == nil || pull.Switch.FromDate != "2026-11-22" {
+		t.Fatalf("first pull day switch = %+v, want compared with the pull day of 2026-11-22", pull.Switch)
+	}
+	if g := group(pull, "Lats"); g.Baseline != 1440 || g.Status != statusDown {
+		t.Errorf("lats = %+v, want 1200 vs 1440: down", g)
+	}
+
+	again := byDate["2026-12-07"]
+	if again.Switch != nil {
+		t.Errorf("second push day is no switch: %+v", again.Switch)
+	}
+	if g := group(again, "Chest"); g.Baseline != 1335 || g.Volume != 1395 || g.Status != statusUp {
+		t.Errorf("chest on the second push day = %+v, want 1395 vs 1335 per exercise", g)
+	}
+	if byDate["2026-11-22"].Switch != nil || byDate["2026-11-20"].Switch != nil {
+		t.Error("days of the first routine are no switch")
+	}
+}
+
+// Cardio and exercises training everything count towards no muscle group, as in the app.
+func TestCatchAllExercisesCountTowardsNoGroup(t *testing.T) {
+	rowing := WorkoutExercise{ID: 1, Category: cardioCategory, Muscles: []string{"Lats", "Quads"}}
+	everything := WorkoutExercise{ID: 2, Muscles: []string{"Lats", "Quads", "Glutes", "Abs", "Calves"}}
+	four := WorkoutExercise{ID: 3, Muscles: []string{"Lats", "Quads", "Glutes", "Abs"}}
+	if got := muscleGroups(rowing); len(got) != 0 {
+		t.Errorf("cardio groups = %v, want none", got)
+	}
+	if got := muscleGroups(everything); len(got) != 0 {
+		t.Errorf("five-muscle groups = %v, want none", got)
+	}
+	if got := muscleGroups(four); len(got) != 4 {
+		t.Errorf("four-muscle groups = %v, want all four", got)
+	}
+}

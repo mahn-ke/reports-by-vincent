@@ -16,6 +16,8 @@
   .cal-type { font-weight: 600; font-size: 0.85rem; }
   .cal-top { display: flex; justify-content: space-between; align-items: baseline; gap: 0.25rem; }
   .cal-delta { font-size: 0.7rem; font-variant-numeric: tabular-nums; color: var(--bs-secondary-color); }
+  /* First session of a routine day after a programme switch: compared per muscle group */
+  .cal-switch { font-size: 0.75rem; font-weight: 700; color: var(--bs-primary); margin-left: 0.2rem; }
   .cal-groups { display: flex; flex-wrap: wrap; gap: 0.2rem; margin-top: 0.1rem; }
   /* One chip per muscle group hit; the symbol repeats the colour's meaning */
   .mg-chip { font-size: 0.68rem; line-height: 1.15; padding: 0.08rem 0.38rem; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; font-weight: 500; }
@@ -55,6 +57,26 @@
   .ovl-option.up .ovl-radio { color: #22c55e; }
   .ovl-option.same .ovl-radio { color: #eab308; }
   .ovl-option.down .ovl-radio { color: #ef4444; }
+  /* Year view: a GitHub-style heatmap (weeks × weekdays) plus weekly volume with a trendline */
+  .yr-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.5rem; margin-bottom: 1rem; }
+  .yr-tile { background: var(--bs-tertiary-bg); border-radius: 0.6rem; padding: 0.55rem 0.75rem; }
+  .yr-tile .v { font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .yr-tile .l { font-size: 0.75rem; color: var(--bs-secondary-color); }
+  .yr-tile .v .sym { font-size: 0.8rem; margin-right: 0.25rem; }
+  .yr-heat-wrap { overflow-x: auto; padding-bottom: 0.25rem; }
+  .yr-heat { display: grid; grid-template-columns: 2rem repeat(var(--weeks), 14px); grid-template-rows: 1rem repeat(7, 14px); gap: 3px; width: max-content; }
+  .yr-month { font-size: 0.7rem; color: var(--bs-secondary-color); white-space: nowrap; }
+  .yr-wd { font-size: 0.65rem; color: var(--bs-secondary-color); line-height: 14px; }
+  .yr-cell { width: 14px; height: 14px; border-radius: 3px; background: var(--bs-tertiary-bg); }
+  .yr-cell.out { visibility: hidden; }
+  .yr-cell.has { cursor: pointer; }
+  .yr-cell.has:hover, .yr-cell.has:focus-visible { outline: 2px solid var(--bs-body-color); outline-offset: 1px; }
+  .yr-cell.today { box-shadow: inset 0 0 0 1.5px var(--bs-primary); }
+  .yr-cell.up { background: #22c55e; }
+  .yr-cell.partial, .yr-cell.same { background: #eab308; }
+  .yr-cell.down { background: #ef4444; }
+  .yr-cell.first { background: #64748b; }
+  .yr-chart { position: relative; height: 240px; }
   .legend-swatch { display: inline-block; width: 0.9rem; height: 0.9rem; border-radius: 0.2rem; vertical-align: -0.1rem; margin-right: 0.3rem; border: 1px solid; }
   @media (max-width: 576px) {
     .cal-cell { min-height: 64px; padding: 0.2rem; }
@@ -99,16 +121,46 @@
   </div>
 </div>
 
-<div class="d-flex align-items-center gap-2 mb-2">
-  <button type="button" class="btn btn-sm btn-outline-secondary" id="prev-month" aria-label="Previous month">‹</button>
+<div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+  <div class="btn-group btn-group-sm" role="group" aria-label="Calendar view">
+    <input type="radio" class="btn-check" name="cal-view" id="view-month" autocomplete="off" checked>
+    <label class="btn btn-outline-secondary" for="view-month">Month</label>
+    <input type="radio" class="btn-check" name="cal-view" id="view-year" autocomplete="off">
+    <label class="btn btn-outline-secondary" for="view-year">Year</label>
+  </div>
+  <button type="button" class="btn btn-sm btn-outline-secondary" id="prev-month" aria-label="Previous">‹</button>
   <h5 class="mb-0 text-center" id="month-label" style="min-width:11rem;"></h5>
   <button type="button" class="btn btn-sm btn-outline-secondary" id="next-month" aria-label="Next month">›</button>
   <button type="button" class="btn btn-sm btn-link" id="this-month">Today</button>
   <span class="ms-auto small text-body-secondary" id="month-summary"></span>
 </div>
 
-<div class="cal-grid mb-1" id="cal-head"></div>
-<div class="cal-grid mb-3" id="cal-grid"></div>
+<div id="month-view">
+  <div class="cal-grid mb-1" id="cal-head"></div>
+  <div class="cal-grid mb-3" id="cal-grid"></div>
+</div>
+
+<div id="year-view" hidden>
+  <div class="yr-tiles" id="yr-tiles"></div>
+  <div class="card mb-3"><div class="card-body">
+    <h6 class="card-title mb-2">Training days</h6>
+    <div class="yr-heat-wrap"><div class="yr-heat" id="yr-heat"></div></div>
+  </div></div>
+  <div class="card mb-3"><div class="card-body">
+    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
+      <h6 class="card-title mb-0">Weekly training volume</h6>
+      <span class="small text-body-secondary" id="yr-trend-label"></span>
+    </div>
+    <div class="yr-chart"><canvas id="yr-chart" aria-label="Weekly training volume with trendline" role="img"></canvas></div>
+    <details class="mt-2 small">
+      <summary class="text-body-secondary">Show as table</summary>
+      <div class="table-responsive mt-2"><table class="table table-sm mb-0">
+        <thead><tr><th>Week of</th><th class="text-end">Training days</th><th class="text-end">Volume</th><th class="text-end">Trend</th></tr></thead>
+        <tbody id="yr-table"></tbody>
+      </table></div>
+    </details>
+  </div></div>
+</div>
 
 <div class="small text-body-secondary mb-3 d-flex flex-wrap gap-3">
   <span><span class="legend-swatch" style="background:rgba(34,197,94,.22);border-color:rgba(34,197,94,.7)"></span>Every muscle group overloaded</span>
@@ -121,7 +173,8 @@
     <span class="mg-chip mg-down"><span class="mg-sym">▼</span>less</span>
     <span class="mg-chip mg-first"><span class="mg-sym">○</span>first time</span>
   </span>
-  <span>As in the wger app: each exercise vs its own last session (first planned sets), volume = Σ kg × reps, reps for sets without weight; overload = strictly more.</span>
+  <span><span class="cal-switch">⇄</span> Programme switch: the first session of a routine day after switching routines, its muscle groups vs the most similar day before the switch</span>
+  <span>As in the wger app: each exercise vs its own last session (first planned sets), volume = Σ kg × reps, reps for sets without weight; overload = strictly more. Cardio and exercises with more than four primary muscles count towards no group.</span>
 </div>
 
 <div class="card" id="detail-card" hidden>
@@ -334,6 +387,13 @@ function render() {
     if (day) {
       cell.classList.add('has-workout', day.status);
       if (inMonth) counts[day.status]++;
+      if (day.switch) {
+        const sw = document.createElement('span');
+        sw.className = 'cal-switch';
+        sw.textContent = '⇄';
+        sw.setAttribute('aria-label', 'Programme switch');
+        num.append(sw);
+      }
       const type = document.createElement('div');
       type.className = 'cal-type';
       type.textContent = TYPE_LABEL[day.type] || 'Other';
@@ -349,6 +409,7 @@ function render() {
       cell.append(type, chips);
       cell.tabIndex = 0;
       cell.title = `${TYPE_LABEL[day.type] || 'Unclassified'} · ${dayVerdict(day)}` +
+        (day.switch ? `\n⇄ ${switchText(day.switch)}` : '') +
         (day.groups.length ? `\n${day.groups.map(g => `${RESULT[g.status].split(' ')[0]} ${g.name}`).join('\n')}` : '');
       cell.addEventListener('click', () => showDetail(day));
       cell.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showDetail(day); } });
@@ -364,6 +425,12 @@ function render() {
   document.getElementById('month-summary').textContent = parts.length ? parts.join(' · ') : 'No workouts this month';
 }
 
+// "Programme switch: per muscle group vs “Push” on 20 Nov"
+function switchText(sw) {
+  const when = new Date(sw.fromDate + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  return `Programme switch: per muscle group vs ${sw.fromPlanDay ? `“${sw.fromPlanDay}” on ` : ''}${when}`;
+}
+
 function showDetail(day) {
   const card = document.getElementById('detail-card');
   card.hidden = false;
@@ -375,7 +442,8 @@ function showDetail(day) {
     : day.source === 'session' ? 'from the routine day wger attached the session to'
     : 'no push/pull/legs/full-body match';
   document.getElementById('detail-subtitle').textContent =
-    `${dayVerdict(day)} · type ${source}` + (day.iteration ? ` (visit ${day.iteration})` : '');
+    `${dayVerdict(day)} · type ${source}` + (day.iteration ? ` (visit ${day.iteration})` : '') +
+    (day.switch ? ` · ⇄ ${switchText(day.switch)}` : '');
 
   document.getElementById('detail-groups').replaceChildren(...day.groups.map(g => {
     const chip = groupChip(g);
@@ -408,7 +476,7 @@ function showDetail(day) {
       sub.append(el('span', 'ovl-when', `(${shortDate(x.prevDate)}, first ${x.baselineSets}` +
         (x.plannedSets ? ` of ${x.plannedSets} planned` : '') + ` set${x.baselineSets === 1 ? '' : 's'})`));
     } else {
-      sub.textContent = 'No previous session yet, log as planned';
+      sub.textContent = day.switch ? 'New in this programme, counted for its muscle groups' : 'No previous session yet, log as planned';
     }
     head.append(sub);
 
@@ -428,10 +496,201 @@ function showDetail(day) {
   card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-document.getElementById('prev-month').addEventListener('click', () => { view.setMonth(view.getMonth() - 1); render(); });
-document.getElementById('next-month').addEventListener('click', () => { view.setMonth(view.getMonth() + 1); render(); });
-document.getElementById('this-month').addEventListener('click', () => { view = new Date(); view.setDate(1); render(); });
-render();
+// --- Year view ---
+let mode = 'month';
+let yearChart = null;
+
+function mondayOf(d) {
+  const m = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
+  return m;
+}
+
+// Least-squares line through (x, y) points; null with fewer than two points.
+function linearFit(points) {
+  const n = points.length;
+  if (n < 2) return null;
+  const mx = points.reduce((s, p) => s + p.x, 0) / n, my = points.reduce((s, p) => s + p.y, 0) / n;
+  let sxy = 0, sxx = 0;
+  for (const p of points) { sxy += (p.x - mx) * (p.y - my); sxx += (p.x - mx) ** 2; }
+  if (!sxx) return null;
+  const slope = sxy / sxx;
+  return { slope, at: x => my + slope * (x - mx) };
+}
+
+function renderYear() {
+  const year = view.getFullYear();
+  document.getElementById('month-label').textContent = String(year);
+  const days = DAYS.filter(d => d.date.startsWith(`${year}-`));
+  const todayStr = ymd(new Date());
+
+  // Stat tiles
+  const count = st => days.filter(d => st.includes(d.status)).length;
+  const compared = days.filter(d => d.status !== 'first').length;
+  const pct = n => compared ? ` <span class="l">${Math.round(n / compared * 100)}%</span>` : '';
+  const tiles = [
+    { v: days.length, l: 'Training days' },
+    { v: count(['up']), sym: '▲', l: 'Every group overloaded', p: count(['up']) },
+    { v: count(['partial', 'same']), sym: '≈', l: 'At least half', p: count(['partial', 'same']) },
+    { v: count(['down']), sym: '▼', l: 'Fewer than half', p: count(['down']) },
+  ];
+  document.getElementById('yr-tiles').replaceChildren(...tiles.map(t => {
+    const el = document.createElement('div');
+    el.className = 'yr-tile';
+    el.innerHTML = `<div class="v">${t.sym ? `<span class="sym" aria-hidden="true">${t.sym}</span>` : ''}${t.v}${t.p !== undefined ? pct(t.p) : ''}</div><div class="l"></div>`;
+    el.querySelector('.l').textContent = t.l;
+    return el;
+  }));
+  const parts = [];
+  if (days.length) parts.push(`${days.length} training days`);
+  document.getElementById('month-summary').textContent = parts.join(' · ') || 'No workouts this year';
+
+  // Heatmap: columns are weeks (Mon–Sun), from the week of Jan 1 to the week of Dec 31
+  const heat = document.getElementById('yr-heat');
+  const start = mondayOf(new Date(year, 0, 1)), end = new Date(year, 11, 31);
+  const weeks = Math.round((mondayOf(end) - start) / (7 * 864e5)) + 1;
+  heat.style.setProperty('--weeks', weeks);
+  const cells = [];
+  const corner = document.createElement('span');
+  cells.push(corner);
+  let lastMonth = -1;
+  for (let w = 0; w < weeks; w++) {
+    const wd = new Date(start); wd.setDate(start.getDate() + w * 7);
+    // label a month above its first full-ish week
+    const lbl = document.createElement('span');
+    lbl.className = 'yr-month';
+    const firstInYear = wd.getFullYear() < year ? new Date(year, 0, 1) : wd;
+    if (firstInYear.getMonth() !== lastMonth && firstInYear.getFullYear() === year) {
+      lastMonth = firstInYear.getMonth();
+      lbl.textContent = firstInYear.toLocaleDateString(undefined, { month: 'short' });
+    }
+    lbl.style.gridColumn = String(w + 2); lbl.style.gridRow = '1';
+    cells.push(lbl);
+  }
+  ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].forEach((t, i) => {
+    const el = document.createElement('span');
+    el.className = 'yr-wd'; el.textContent = t;
+    el.style.gridColumn = '1'; el.style.gridRow = String(i + 2);
+    cells.push(el);
+  });
+  for (let w = 0; w < weeks; w++) {
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(start); d.setDate(start.getDate() + w * 7 + i);
+      const key = ymd(d), day = byDate.get(key);
+      const c = document.createElement('span');
+      c.className = 'yr-cell' + (d.getFullYear() !== year ? ' out' : '') + (key === todayStr ? ' today' : '');
+      c.style.gridColumn = String(w + 2); c.style.gridRow = String(i + 2);
+      const dateText = d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+      if (day) {
+        c.classList.add('has', day.status);
+        c.tabIndex = 0;
+        c.title = `${dateText} · ${TYPE_LABEL[day.type] || 'Other'} · ${dayVerdict(day)}`;
+        c.setAttribute('aria-label', c.title);
+        c.addEventListener('click', () => showDetail(day));
+        c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showDetail(day); } });
+      } else if (d.getFullYear() === year) {
+        c.title = `${dateText} · rest`;
+      }
+      cells.push(c);
+    }
+  }
+  heat.replaceChildren(...cells);
+
+  // Weekly volume (Σ of each training day's volume) with a least-squares trend over training weeks
+  const weekly = [];
+  for (let w = 0; w < weeks; w++) {
+    const ws = new Date(start); ws.setDate(start.getDate() + w * 7);
+    const inWeek = days.filter(d => mondayOf(new Date(d.date + 'T00:00')).getTime() === ws.getTime());
+    weekly.push({ w, start: ws, volume: inWeek.reduce((s, d) => s + d.volume, 0), sessions: inWeek.length });
+  }
+  const trained = weekly.filter(x => x.sessions > 0);
+  const fit = linearFit(trained.map(x => ({ x: x.w, y: x.volume })));
+  // Draw the trend only across the weeks that have data
+  const first = trained.length ? trained[0].w : 0, last = trained.length ? trained[trained.length - 1].w : -1;
+  const trend = weekly.map(x => fit && x.w >= first && x.w <= last ? Math.max(0, fit.at(x.w)) : null);
+  const trendLabel = document.getElementById('yr-trend-label');
+  if (fit) {
+    const startV = fit.at(first), endV = fit.at(last);
+    const change = startV > 0 ? (endV - startV) / startV * 100 : 0;
+    trendLabel.textContent = `Trend ${signed(fit.slope)} kg per week · ${change >= 0 ? '+' : '−'}${Math.abs(change).toFixed(0)}% over ${last - first + 1} weeks`;
+  } else {
+    trendLabel.textContent = trained.length ? 'Not enough weeks for a trend' : '';
+  }
+
+  const weekLabel = x => x.start.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  document.getElementById('yr-table').replaceChildren(...trained.map(x => {
+    const tr = document.createElement('tr');
+    [weekLabel(x), x.sessions, fmtVol(x.volume, 'kg'), trend[x.w] === null ? '—' : fmtVol(Math.round(trend[x.w]), 'kg')].forEach((v, i) => {
+      const td = document.createElement('td');
+      if (i) td.className = 'text-end';
+      td.textContent = v;
+      tr.append(td);
+    });
+    return tr;
+  }));
+
+  if (typeof Chart === 'undefined') return;
+  const css = getComputedStyle(document.body);
+  const ink = css.getPropertyValue('--bs-secondary-color').trim() || '#9ca3af';
+  const grid = 'rgba(148, 163, 184, 0.12)';
+  const data = {
+    labels: weekly.map(weekLabel),
+    datasets: [
+      { type: 'bar', label: 'Volume', data: weekly.map(x => x.sessions ? x.volume : null), backgroundColor: '#60a5fa',
+        hoverBackgroundColor: '#93c5fd', maxBarThickness: 24, borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom', order: 2 },
+      { type: 'line', label: 'Trend', data: trend, borderColor: '#e5e7eb', borderWidth: 2, borderDash: [6, 4], pointRadius: 0,
+        pointHoverRadius: 0, spanGaps: true, order: 1 },
+    ],
+  };
+  const options = {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { display: false }, // one series; the title names it, the trend is labelled above the chart
+      tooltip: {
+        filter: item => item.raw !== null,
+        callbacks: {
+          title: items => `Week of ${items[0].label}`,
+          label: item => item.dataset.label === 'Trend'
+            ? `Trend ${fmtVol(Math.round(item.raw), 'kg')}`
+            : `${fmtVol(item.raw, 'kg')} · ${weekly[item.dataIndex].sessions} training day${weekly[item.dataIndex].sessions === 1 ? '' : 's'}`,
+        },
+      },
+    },
+    scales: {
+      x: { grid: { display: false }, ticks: { color: ink, maxRotation: 0, autoSkip: true, autoSkipPadding: 12 } },
+      y: { beginAtZero: true, grid: { color: grid }, border: { display: false },
+        ticks: { color: ink, callback: v => `${Number(v).toLocaleString()} kg`, maxTicksLimit: 5 } },
+    },
+  };
+  if (yearChart) yearChart.destroy();
+  yearChart = new Chart(document.getElementById('yr-chart'), { data, options });
+}
+
+function setMode(m) {
+  mode = m;
+  document.getElementById('month-view').hidden = m !== 'month';
+  document.getElementById('year-view').hidden = m !== 'year';
+  document.getElementById('prev-month').setAttribute('aria-label', m === 'year' ? 'Previous year' : 'Previous month');
+  document.getElementById('next-month').setAttribute('aria-label', m === 'year' ? 'Next year' : 'Next month');
+  try { localStorage.setItem('calendar-view', m); } catch {}
+  draw();
+}
+function draw() { mode === 'year' ? renderYear() : render(); }
+
+document.getElementById('view-month').addEventListener('change', () => setMode('month'));
+document.getElementById('view-year').addEventListener('change', () => setMode('year'));
+document.getElementById('prev-month').addEventListener('click', () => {
+  mode === 'year' ? view.setFullYear(view.getFullYear() - 1) : view.setMonth(view.getMonth() - 1); draw();
+});
+document.getElementById('next-month').addEventListener('click', () => {
+  mode === 'year' ? view.setFullYear(view.getFullYear() + 1) : view.setMonth(view.getMonth() + 1); draw();
+});
+document.getElementById('this-month').addEventListener('click', () => { view = new Date(); view.setDate(1); draw(); });
+let savedMode = 'month';
+try { savedMode = localStorage.getItem('calendar-view') === 'year' ? 'year' : 'month'; } catch {}
+document.getElementById(savedMode === 'year' ? 'view-year' : 'view-month').checked = true;
+setMode(savedMode);
 
 // --- wger sync progress ---
 const ACTIVE = new Set(['queued', 'running']);

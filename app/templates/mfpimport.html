@@ -1,0 +1,42 @@
+{{define "title"}}Import MyFitnessPal{{end}}
+{{define "content"}}
+<div style="max-width: 36rem">
+  <h2 class="mb-3">Import from MyFitnessPal</h2>
+  <div id="preview" class="alert alert-secondary">Reading the data from the snippet…</div>
+  <button type="button" id="import" class="btn btn-primary d-none">Import</button>
+  <div id="result" class="mt-3"></div>
+  <p class="small text-body-secondary mt-3">The data travelled in the page address after <code>#</code>, which browsers never send to a server. <a href="/help/myfitnesspal-session">How this works</a></p>
+</div>
+{{end}}
+{{define "scripts"}}
+<script>
+const CSRF = {{.CSRF}};
+const preview = document.getElementById('preview'), btn = document.getElementById('import'), result = document.getElementById('result');
+let payload = null;
+try {
+  const m = location.hash.match(/^#d=(.*)$/);
+  if (m) payload = JSON.parse(decodeURIComponent(m[1]));
+} catch (e) { payload = null; }
+history.replaceState(null, '', location.pathname); // keep the data out of history and reloads
+if (!payload || typeof payload !== 'object') {
+  preview.className = 'alert alert-warning';
+  preview.innerHTML = 'No data found. Run the snippet from <a href="/fix/myfitnesspal">the MyFitnessPal fix page</a> while on myfitnesspal.com.';
+} else {
+  const days = (payload.Calories || []).filter(r => Number(r[1]) > 0).length;
+  preview.textContent = `Found ${days} days with calories (${Object.keys(payload).join(', ')}). Days are only overwritten when the new calorie total is higher.`;
+  btn.classList.remove('d-none');
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    const r = await fetch('/fix/myfitnesspal/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': CSRF}, body: JSON.stringify(payload)});
+    if (r.ok) {
+      const j = await r.json();
+      result.innerHTML = `<div class="alert alert-success">Imported ${j.days} days. <a href="/nutrition">See nutrition</a></div>`;
+      btn.classList.add('d-none');
+    } else {
+      result.innerHTML = `<div class="alert alert-danger">Import failed (${r.status}): ${(await r.text()).slice(0, 200).replace(/</g, '&lt;')}</div>`;
+      btn.disabled = false;
+    }
+  });
+}
+</script>
+{{end}}

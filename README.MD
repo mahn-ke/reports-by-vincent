@@ -50,10 +50,68 @@ The type is only a label. Overload is scored the same way as the suggestions in 
 - The baseline is the **first N sets** of that session, where N is the number of sets planned for the exercise today (from the routine's sets config at that visit). Extra sets done last time don't raise the bar.
 - A set's volume is kg × reps, or the reps for sets without weight. Overload means strictly more volume.
 
-Each exercise counts towards each of its primary muscles in wger, or its category if wger lists none. A few exercises from wger.de have no muscles. For those, `jobs/workers/muscle_overrides.go` holds researched primary muscles with their sources. They live in reports, not wger, because wger's weekly exercise sync from wger.de would reset local edits. An override is ignored as soon as wger.de tags the exercise itself. A muscle group is overloaded when its volume beats its baseline. The day is:
+Each exercise counts towards each of its primary muscles in wger, or its category if wger lists none. Cardio exercises and exercises with more than four primary muscles (e.g. the rowing machine) count towards no group. A few exercises from wger.de have no muscles, or wrong ones. For those, `jobs/workers/muscle_overrides.go` holds researched primary muscles with their sources. They live in reports, not wger, because wger's weekly exercise sync from wger.de would reset local edits. A filling override is ignored as soon as wger.de tags the exercise itself; a `Replace` override corrects wrong tags and always wins. The wger app mirrors this list in `lib/features/exercises/muscle_mapping.dart`, so keep both in sync. A muscle group is overloaded when its volume beats its baseline. The day is:
 
 - **green** when every group was overloaded
 - **yellow** when at least half were, or when every group repeated last time exactly
 - **red** when fewer than half were
 
+**Programme switches** follow the app too. A run is a stretch of days matched to one routine. The first session of each routine day in a new run is compared per muscle group with the most similar day before the switch: among the 14 training days before the run, the one whose muscle groups overlap the most (Jaccard), the newest on a tie. Each group's volume that day (every set) is the baseline. Groups not trained on that day count as first time. Such a day shows ⇄ in the calendar and names the day it was compared with in the breakdown. Its second session is back to the per-exercise comparison.
+
 Each calendar day shows one chip per muscle group hit: ▲ overloaded, = identical, ▼ less, or ○ first time. First-time groups don't count towards the day's colour. Clicking a day opens a breakdown styled after the app's progressive overload card. For each exercise it shows "Last time: … = volume", the session as the matching app option (More repetitions, Heavier weight, One more set, As before, or Below target), and a set-by-set table of previous set, that day's set and the difference.
+
+## MyFitnessPal nutrition
+
+The `jobs` service pulls calories, carbs, fat and protein per day from MyFitnessPal's nutrition reports (last 90 days)
+once a day, and `/nutrition` shows them. A day is only overwritten when its new calorie total is higher.
+
+MFP has no API token. The worker uses the website's NextAuth session cookie (`__Secure-next-auth.session-token`),
+which expires after 30 days. Each run calls `/api/auth/session`, which re-issues the cookie with a fresh expiry, and
+stores it in `mfp_session`. Later runs use the stored cookie, so the daily sync keeps the session alive.
+`MFP_COOKIE` only seeds it: when the secret changes (compared by SHA-256), its value replaces the stored session.
+
+`/nutrition` shows the last successful sync and, when the sync fails, why. "Resync" queues a sync right away
+(`POST /trigger/myfitnesspal` on the `jobs` service). If it reports **session expired** (e.g. after a logout on
+myfitnesspal.com or more than 30 days without a successful run), a notification links to `/fix/myfitnesspal`. There
+you can paste a new cookie (stored as a `manual` session, no redeploy), or import the last 90 days from your phone
+with a `javascript:` snippet that runs on myfitnesspal.com (see `/help/myfitnesspal-session`). An expired session
+cancels the job instead of retrying it.
+
+## Notifications, fix pages and help
+
+`jobs` sends push notifications through Gotify (notifications.by.vincent.mahn.ke, app **reports**, created by
+`infrastructure/gotify.tf`, which also writes the `GOTIFY_TOKEN` repo secret; re-run the first deploy once so the secret
+reaches compose). Without `GOTIFY_TOKEN` notifications are off.
+
+Every sync records its outcome in `source_status` (`jobs/workers/health.go`):
+
+| Outcome | State | Notification |
+|---|---|---|
+| Session expired, MFA needed, login rejected, reconnect needed | `needs_action` | Right away, then at most daily, linking to `/fix/<source>` |
+| Rate limited / other errors | `error` | Only after 3 days |
+| No success for 3 days without an error (hourly check) | `error` / `stale` | Once a day |
+| Success after a notified problem | `ok` | Quiet "syncing again" |
+
+Fix flows: Garmin logs in through the sidecar (`POST /login`, MFA code supported; the garth token is kept in the
+`garmin_tokens` volume, the password never is), MFP takes a pasted cookie or a phone snippet, wger reconnects through
+`/wger/connect`, FitX needs the `FITX_PASSWORD` secret updated. While Garmin waits for the user, the background poll stops
+trying password logins (no hourly MFA mails, no lockouts). Guides live in `app/help/*.md` and are served at `/help`.
+
+Logging in through SSO returns to the page you asked for, so notification links survive an expired session.
+
+## Weigh-in check-in and insights
+
+Garmin is polled hourly (`GARMIN_INTERVAL`, last 14 days) plus a daily full run. The first new weigh-in of a local day
+(`TZ`, under 36 h old) creates a check-in and sends "⚖️ Weigh-in logged" linking to `/checkin/<id>`: fatigue, sleep,
+soreness, stress, hunger (1–5) and an optional waist measurement.
+
+Submitting it runs the recommendation engine (`app/recommend`, pure Go, table-tested) and stores a snapshot in
+`recommendation_runs`; `/insights/<id>` shows it. The engine combines the weight trend (EWMA, %/week), the strength
+trend (e1RM index from wger sets), waist, and BIA body fat (tie-breaker only). From these it suggests at most two changes,
+one per lever, across data, recovery, phase (deficit → diet break → maintenance), energy, macros and training. An
+accepted change ("I did this") holds its lever for 14 days. Accepting a phase suggestion records the phase in `phases`.
+The full catalogue is at `/help/recommendations`, the papers at `/help/references`. `PROFILE_SEX` (`male`/`female`)
+enables body-fat-based target rates; unset means a flat ~0.5 %/week.
+
+Tests: `go test ./...` in `app`, `api` and `jobs`; the Garmin sidecar has `python -m unittest garmin/test_main.py`
+(needs Flask).

@@ -1,9 +1,13 @@
 package workers
 
-// Primary muscles for wger exercises that have none, keyed by exercise UUID. They are used only
-// while wger lists no primary muscles: these exercises come from wger.de, and wger's weekly
-// exercise sync resets local edits, so the muscles live here instead of in wger. Once wger.de tags
-// an exercise itself, its own muscles win and the override is logged as obsolete.
+// Primary muscles for wger exercises whose tags are missing or wrong, keyed by exercise UUID.
+// These exercises come from wger.de, and wger's weekly exercise sync resets local edits, so the
+// muscles live here instead of in wger. A filling override is used only while wger lists no
+// primary muscles; once wger.de tags the exercise itself, its own muscles win and the override is
+// logged as obsolete. A Replace override corrects wrong tags and always wins.
+//
+// Mirrored in the wger app (lib/features/exercises/muscle_mapping.dart, muscleOverrides): keep both
+// in sync so the app's overload per muscle group and this calendar score the same groups.
 //
 // Names are wger's muscle names as the sync stores them (English name, else Latin), so the
 // calendar groups them like any other exercise. Secondary muscles are kept for reference only;
@@ -13,6 +17,7 @@ type muscleOverride struct {
 	Primary   []string
 	Secondary []string
 	Sources   []string
+	Replace   bool // wger's tags are wrong, not missing: the override wins over them
 }
 
 var muscleOverrides = map[string]muscleOverride{
@@ -62,6 +67,15 @@ var muscleOverrides = map[string]muscleOverride{
 			"no human study found; target by anatomy (lengthened in shoulder flexion/elevation)",
 			"Antonio & Gonyea 1993, J Appl Physiol, doi:10.1152/jappl.1993.75.3.1263 (loaded stretch hypertrophy, quail latissimus)",
 			"wger: Butchers Block Stretch is tagged Lats",
+		},
+	},
+	"c5797bdf-1aa1-4d51-9775-c929ec5a2aaf": {
+		Name:    "Overhead Triceps Extension",
+		Primary: []string{"Triceps"}, // wger tags it Trapezius only
+		Replace: true,
+		Sources: []string{
+			"elbow extension with the arm overhead: the triceps (long head) does the work; Maeo et al. 2023, Eur J Sport Sci (overhead vs neutral elbow extension training)",
+			"wger: Triceps Extensions on Cable is tagged Triceps",
 		},
 	},
 }

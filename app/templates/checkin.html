@@ -1,0 +1,35 @@
+{{define "title"}}Check-in{{end}}
+{{define "content"}}
+<div style="max-width: 32rem" class="mx-auto">
+  <h2 class="mb-1">Check-in</h2>
+  <p class="text-body-secondary small mb-3">Weigh-in {{.Checkin.MeasuredAt.Local.Format "Mon 2 Jan, 15:04"}}{{if .Checkin.CompletedAt}} · already answered — submitting again updates it{{end}}</p>
+  {{with .Error}}<div class="alert alert-warning py-2">{{.}}</div>{{end}}
+  <form method="post" action="/checkin/{{.Checkin.ID}}">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{range .Scales}}
+    {{$s := .}}
+    <fieldset class="mb-3">
+      <legend class="fs-6 fw-semibold mb-1">{{.Label}}</legend>
+      <div class="btn-group w-100" role="group">
+        {{range seq 5}}
+        <input type="radio" class="btn-check" name="{{$s.Name}}" id="{{$s.Name}}{{.}}" value="{{.}}" {{if eq . $s.Value}}checked{{end}} required>
+        <label class="btn btn-outline-primary py-2" for="{{$s.Name}}{{.}}">{{.}}</label>
+        {{end}}
+      </div>
+      <div class="d-flex justify-content-between small text-body-secondary mt-1"><span>1 = {{.Low}}</span><span>5 = {{.High}}</span></div>
+    </fieldset>
+    {{end}}
+    <div class="mb-3">
+      <label for="waist" class="form-label fw-semibold mb-1">Waist (cm) <span class="fw-normal text-body-secondary">— optional, every 1–2 weeks</span></label>
+      <input type="number" step="0.5" min="40" max="250" inputmode="decimal" class="form-control" id="waist" name="waist_cm"
+             value="{{with .Checkin.WaistCm}}{{f1 .}}{{end}}" placeholder="e.g. 86.5">
+      <div class="form-text">At the navel, standing relaxed, end of a normal exhale. <a href="/help/waist-measurement">How to measure</a></div>
+    </div>
+    <div class="mb-3">
+      <label for="note" class="form-label fw-semibold mb-1">Note <span class="fw-normal text-body-secondary">— optional</span></label>
+      <input type="text" class="form-control" id="note" name="note" maxlength="1000" value="{{.Checkin.Note}}" placeholder="ill, travelling, big dinner…">
+    </div>
+    <button type="submit" class="btn btn-primary btn-lg w-100">Save &amp; see what to change</button>
+  </form>
+</div>
+{{end}}

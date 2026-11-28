@@ -1,0 +1,106 @@
+{{define "title"}}Insights{{end}}
+{{define "content"}}
+<div style="max-width: 52rem">
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h2 class="mb-0 me-auto">Insights</h2>
+  <form method="post" action="/insights/run" class="m-0">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <button class="btn btn-sm btn-outline-secondary">Analyse now</button>
+  </form>
+</div>
+
+{{with .Run}}
+{{$run := .}}{{$res := .Result}}{{$m := .Result.Metrics}}{{$dec := $.Decisions}}
+<p class="small text-body-secondary">Analysis from {{.CreatedAt.Local.Format "Mon 2 Jan 15:04"}} · phase: <strong>{{phaseName $res.Phase}}</strong>{{if $.PhaseUnset}} <span class="text-warning">(assumed — confirm it below)</span>{{end}} · engine {{.EngineVersion}}</p>
+
+<div class="card mb-3"><div class="card-body">
+  <div class="fs-5 fw-semibold">{{$res.Verdict.Label}} {{refs $res.Verdict.Refs}}</div>
+  <div class="row row-cols-2 row-cols-md-4 g-2 mt-1 small">
+    <div><div class="text-body-secondary">Weekly change</div>
+      {{if $m.RateValid}}<strong>{{signed $m.RatePctPerWeek}} %</strong>{{else}}<span class="text-body-secondary">not enough weigh-ins</span>{{end}}
+      <div class="text-body-secondary">target −{{f2 $res.TargetBand.MinPctPerWeek}} to −{{f2 $res.TargetBand.MaxPctPerWeek}} %</div></div>
+    <div><div class="text-body-secondary">Trend weight</div>{{if $m.TrendValid}}<strong>{{f1 $m.TrendWeightKg}} kg</strong>{{else}}–{{end}}</div>
+    <div><div class="text-body-secondary">Strength trend</div>{{if $m.StrengthValid}}<strong>{{signed $m.StrengthPctPerWeek}} %/wk</strong>{{else}}<span class="text-body-secondary">not enough sessions</span>{{end}}</div>
+    <div><div class="text-body-secondary">Protein</div>{{if $m.NutritionValid}}<strong>{{f1 $m.ProteinGPerKg}} g/kg</strong> <span class="text-body-secondary">({{pct $m.Completeness}} logged)</span>{{else}}–{{end}}</div>
+    <div><div class="text-body-secondary">Avg intake</div>{{if $m.NutritionValid}}<strong>{{printf "%.0f" $m.AvgKcal}} kcal</strong>{{else}}–{{end}}</div>
+    <div><div class="text-body-secondary">Est. maintenance</div>{{if $m.TDEEValid}}<strong>{{printf "%.0f" $m.TDEE}} kcal</strong>{{else}}<span class="text-body-secondary">needs 3 weeks of logging</span>{{end}}</div>
+    <div><div class="text-body-secondary">Waist</div>{{if $m.WaistValid}}<strong>{{signed $m.WaistSlopeCmPerWeek}} cm/wk</strong>{{else}}<span class="text-body-secondary">not enough entries</span>{{end}}</div>
+    <div><div class="text-body-secondary">Wellness (4–20)</div>{{if $m.HooperValid}}<strong>{{f1 $m.HooperAvg7}}</strong> <span class="text-body-secondary">lower = better</span>{{else}}–{{end}}</div>
+  </div>
+</div></div>
+
+<h4 class="mt-4">What to change</h4>
+{{range $res.Actions}}
+<div class="card mb-2 border-primary"><div class="card-body">
+  <div class="d-flex gap-2 align-items-start">
+    <span class="badge text-bg-primary">{{.ID}}</span>
+    <div class="me-auto"><div class="fw-semibold">{{.Title}} {{refs .Refs}}</div><div class="small">{{.Detail}}</div>
+      {{with .Link}}<a href="{{.}}" class="small">Fix it →</a>{{end}}</div>
+  </div>
+  {{$d := index $dec .ID}}
+  {{if eq .Category "data"}}
+  {{else if $d}}<div class="small mt-2 text-body-secondary">{{if eq $d "accepted"}}✔ You did this — this lever is held for 2 weeks so the effect can show.{{else}}Skipped.{{end}}</div>
+  {{else}}
+  <form method="post" action="/insights/{{$run.ID}}/decide" class="mt-2 d-flex gap-2">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="rec_id" value="{{.ID}}">
+    <button name="decision" value="accepted" class="btn btn-sm btn-primary">{{if index $.PhaseRecs .ID}}Start it{{else}}I did this{{end}}</button>
+    <button name="decision" value="skipped" class="btn btn-sm btn-outline-secondary">Skip</button>
+  </form>
+  {{end}}
+</div></div>
+{{else}}
+<div class="alert alert-success">Nothing to change right now. Stay the course.</div>
+{{end}}
+
+{{if $res.Keep}}
+<h5 class="mt-4">Keep doing</h5>
+<ul class="small">{{range $res.Keep}}<li><strong>{{.Title}}</strong> {{refs .Refs}} — {{.Detail}}</li>{{end}}</ul>
+{{end}}
+{{if $res.Info}}
+<h5 class="mt-3">Good to know</h5>
+<ul class="small">{{range $res.Info}}<li><strong>{{.Title}}</strong> {{refs .Refs}} — {{.Detail}}{{with .Link}} <a href="{{.}}">→</a>{{end}}</li>{{end}}</ul>
+{{end}}
+{{if $res.Deferred}}
+<details class="mt-3 small"><summary>Also worth doing later ({{len $res.Deferred}})</summary>
+<ul class="mt-2">{{range $res.Deferred}}<li><strong>{{.Title}}</strong> {{refs .Refs}} — {{.Detail}}</li>{{end}}</ul>
+<p class="text-body-secondary">At most two changes at a time, so you can tell what worked.</p></details>
+{{end}}
+{{else}}
+<div class="alert alert-secondary">No analysis yet. It runs after each weigh-in check-in, or tap <strong>Analyse now</strong>.</div>
+{{end}}
+
+<div class="card mt-4"><div class="card-body">
+  <h5 class="card-title">Weight, last 12 weeks</h5>
+  <canvas id="trendChart" height="110"></canvas>
+  <p class="small text-body-secondary mb-0 mt-2">Dots are single weigh-ins; the line is the smoothed trend the engine uses. <a href="/help/weigh-in-routine">Why trends</a></p>
+</div></div>
+
+<div class="card mt-3"><div class="card-body">
+  <h5 class="card-title">Current phase</h5>
+  <p class="small">Phase changes the engine suggests start with one tap above. To correct it by hand:</p>
+  <form method="post" action="/insights/phase" class="d-flex flex-wrap gap-2">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <select name="kind" class="form-select form-select-sm w-auto">
+      {{range .Phases}}<option value="{{.}}" {{if $.Run}}{{if eq . $.Run.Result.Phase}}selected{{end}}{{end}}>{{phaseName .}}</option>{{end}}
+    </select>
+    <button class="btn btn-sm btn-outline-primary">Start this phase today</button>
+  </form>
+</div></div>
+<p class="small text-body-secondary mt-3">Not medical advice. Sources: <a href="/help/references">references</a>.</p>
+</div>
+{{end}}
+{{define "scripts"}}
+<script>
+const pts = {{.Trend}} || [];
+if (pts.length) {
+  new Chart(document.getElementById('trendChart'), {
+    type: 'line',
+    data: { labels: pts.map(p => p.x), datasets: [
+      { label: 'Weigh-in', data: pts.map(p => p.y), showLine: false, pointRadius: 3 },
+      { label: 'Trend', data: pts.map(p => p.t), pointRadius: 0, borderWidth: 2, tension: 0.2 },
+    ]},
+    options: { plugins: { legend: { display: false } }, scales: { y: { ticks: { callback: v => v + ' kg' } } } },
+  });
+}
+</script>
+{{end}}

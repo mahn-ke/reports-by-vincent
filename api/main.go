@@ -56,6 +56,26 @@ func main() {
 		r.Post("/wger/oauth", h.PutWgerOAuth)
 		r.Get("/wger/sync-status", h.GetWgerSyncStatus)
 		r.Post("/wger/sync-status", h.PutWgerSyncStatus)
+		// MyFitnessPal session cookie: internal only, never expose under /api.
+		r.Get("/mfp/session", h.GetMFPSession)
+		r.Post("/mfp/session", h.PutMFPSession)
+		r.Get("/mfp/sync-status", h.GetMFPSyncStatus)
+		r.Post("/mfp/sync-status", h.PutMFPSyncStatus)
+		r.Post("/mfp/session/manual", h.PutMFPManualSession)
+		// Source health, check-ins and recommendation engine state.
+		r.Get("/source-status", h.ListSourceStatus)
+		r.Post("/source-status/{source}", h.PutSourceStatus)
+		r.Post("/source-status/{source}/notified", h.MarkSourceNotified)
+		r.Post("/checkins", h.CreateCheckin)
+		r.Get("/checkins", h.ListCheckins)
+		r.Get("/checkins/{id}", h.GetCheckin)
+		r.Post("/checkins/{id}", h.CompleteCheckin)
+		r.Post("/recommendation-runs", h.CreateRecommendationRun)
+		r.Get("/recommendation-runs/{id}", h.GetRecommendationRun)
+		r.Post("/recommendation-runs/{id}/actions", h.DecideRecommendation)
+		r.Get("/recommendation-actions/accepted", h.ListAcceptedActions)
+		r.Get("/phases", h.ListPhases)
+		r.Post("/phases", h.StartPhase)
 	})
 
 	// OIDC-protected, admin-only routes for external clients (exposed via nginx at /api/). Skipped if OIDC_ISSUER is not configured.

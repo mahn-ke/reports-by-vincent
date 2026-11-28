@@ -83,6 +83,10 @@ func TestPrimaryMusclesOverride(t *testing.T) {
 	if got := primaryMuscles("not-overridden", []string{}); len(got) != 0 {
 		t.Errorf("unknown exercise changed: %v", got)
 	}
+	const overheadTricepsExtension = "c5797bdf-1aa1-4d51-9775-c929ec5a2aaf"
+	if got := primaryMuscles(overheadTricepsExtension, []string{"Trapezius"}); len(got) != 1 || got[0] != "Triceps" {
+		t.Errorf("a replacing override must win over wger's wrong tags: %v", got)
+	}
 }
 
 // Override muscle names must be names wger uses, or the calendar would invent new groups.
