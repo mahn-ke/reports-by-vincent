@@ -12,6 +12,33 @@
     <canvas id="bodyChart" height="80"></canvas>
   </div>
 </div>
+<div class="card mb-4">
+  <div class="card-body">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+      <h5 class="card-title mb-0">Weight vs. training</h5>
+      <div class="btn-group btn-group-sm" role="group" aria-label="Training metric">
+        <input type="radio" class="btn-check" name="progressMetric" id="progStrength" value="strength" checked>
+        <label class="btn btn-outline-secondary" for="progStrength">Strength</label>
+        <input type="radio" class="btn-check" name="progressMetric" id="progRelative" value="relative">
+        <label class="btn btn-outline-secondary" for="progRelative">Strength per kg</label>
+      </div>
+    </div>
+    <div class="alert alert-{{.Verdict.Tone}} py-2 small mb-3">
+      <strong>{{.Verdict.Headline}}</strong>
+      {{if .Verdict.Valid}}<span class="text-nowrap">· last {{.Verdict.Weeks}} weeks: weight {{signed .Verdict.WeightPctWeek}} %/week, strength {{signed .Verdict.StrengthPctWk}} %/week, {{f1 .Verdict.SetsPerWeek}} sets/week</span>{{end}}
+      <div>{{.Verdict.Detail}}</div>
+    </div>
+    <div style="position:relative;height:clamp(260px,40vh,440px);">
+      <canvas id="progressChart"></canvas>
+    </div>
+    <p class="small text-body-secondary mt-2 mb-0">
+      Weekly values. <b>Strength</b> is the median of each exercise's best estimated 1RM that week (sets of ≤ 12 reps,
+      exercises logged in 3+ weeks), as % of that exercise's usual level. <b>Bars</b> are logged sets (cardio excluded), not
+      volume load: kg × reps rises from adding sets or reps, and research on muscle growth counts hard sets
+      per muscle. Volume load is in the tooltip.
+    </p>
+  </div>
+</div>
 <div class="table-responsive">
   <table class="table table-sm table-striped table-hover align-middle">
     <thead class="table-dark">
@@ -119,5 +146,60 @@ axisToggle.addEventListener('change', () => {
   updateBodyAxis();
 });
 updateBodyAxis();
+const progressWeeks = {{.Progress}};
+const progressDates = progressWeeks.map(w => Date.parse(w.week + 'T00:00:00Z'));
+const progressMetric = () => document.querySelector('input[name="progressMetric"]:checked').value;
+const progressChart = new Chart(document.getElementById('progressChart'), {
+  data: {
+    datasets: [
+      { type: 'line', label: 'Weight (kg)', yAxisID: 'kg', borderColor: '#6366f1', backgroundColor: '#6366f1', tension: 0.2, spanGaps: true, data: [] },
+      { type: 'line', label: 'Strength (%)', yAxisID: 'pct', borderColor: '#10b981', backgroundColor: '#10b981', tension: 0.2, spanGaps: true, data: [] },
+      { type: 'bar', label: 'Sets', yAxisID: 'sets', backgroundColor: 'rgba(148,163,184,0.35)', borderRadius: 3, data: [], order: 10 },
+    ]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      tooltip: { callbacks: {
+        title: items => items.length ? 'Week of ' + progressWeeks[items[0].dataIndex].week : '',
+        afterBody: items => {
+          if (!items.length) return '';
+          const w = progressWeeks[items[0].dataIndex];
+          return w.volume_load ? 'Volume load: ' + w.volume_load.toLocaleString() + ' kg' : '';
+        }
+      } }
+    },
+    scales: {
+      x: {
+        type: 'linear',
+        offset: true,
+        ticks: { maxRotation: 0, autoSkip: true, callback: v => new Date(v).toISOString().slice(0, 10) },
+        afterBuildTicks: axis => { axis.ticks = progressDates.map(value => ({ value })); }
+      },
+      kg:   { type: 'linear', position: 'left',  title: { display: true, text: 'kg' } },
+      pct:  { type: 'linear', position: 'right', title: { display: true, text: '% of usual' }, grid: { drawOnChartArea: false } },
+      // Bars use the lower half so the lines stay readable.
+      sets: { type: 'linear', position: 'right', display: false, beginAtZero: true, max: Math.max(1, ...progressWeeks.map(w => w.sets)) * 2 }
+    }
+  }
+});
+function updateProgressChart() {
+  const relative = progressMetric() === 'relative';
+  const [wt, str, sets] = progressChart.data.datasets;
+  wt.data   = progressWeeks.map((w, i) => ({ x: progressDates[i], y: w.weight }));
+  str.data  = progressWeeks.map((w, i) => ({ x: progressDates[i], y: relative ? w.relative_strength : w.strength }));
+  str.label = relative ? 'Strength per kg (%)' : 'Strength (%)';
+  sets.data = progressWeeks.map((w, i) => ({ x: progressDates[i], y: w.sets || null }));
+  progressChart.update();
+}
+const progressToggle = document.querySelectorAll('input[name="progressMetric"]');
+try { const saved = localStorage.getItem('progressMetric'); if (saved) progressToggle.forEach(el => { el.checked = el.value === saved; }); } catch (e) {}
+progressToggle.forEach(el => el.addEventListener('change', () => {
+  try { localStorage.setItem('progressMetric', progressMetric()); } catch (e) {}
+  updateProgressChart();
+}));
+updateProgressChart();
 </script>
 {{end}}

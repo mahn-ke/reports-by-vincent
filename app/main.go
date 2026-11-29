@@ -477,6 +477,8 @@ type bodyPageData struct {
 	Weights    template.JS
 	BodyFats   template.JS
 	MuscleMass template.JS
+	Progress   template.JS
+	Verdict    ProgressVerdict
 }
 
 func (a *App) handleBody(w http.ResponseWriter, r *http.Request) {
@@ -499,12 +501,25 @@ func (a *App) handleBody(w http.ResponseWriter, r *http.Request) {
 	weightsJ, _ := json.Marshal(weights)
 	bfJ, _ := json.Marshal(bodyFats)
 	mmJ, _ := json.Marshal(muscleMass)
+
+	var exercises []WorkoutExercise
+	var workout []WorkoutLogEntry
+	a.apiGet(r.Context(), "/internal/workout/exercises", &exercises)
+	a.apiGet(r.Context(), "/internal/workout/entries", &workout)
+	weeks := buildProgress(entries, workout, exercises)
+	progJ, _ := json.Marshal(weeks)
+	if weeks == nil {
+		progJ = []byte("[]")
+	}
+
 	renderTemplate(w, "body", bodyPageData{
 		Entries:    entries,
 		Labels:     template.JS(labelsJ),
 		Weights:    template.JS(weightsJ),
 		BodyFats:   template.JS(bfJ),
 		MuscleMass: template.JS(mmJ),
+		Progress:   template.JS(progJ),
+		Verdict:    progressVerdict(weeks),
 	})
 }
 

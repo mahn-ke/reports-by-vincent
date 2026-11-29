@@ -99,6 +99,20 @@ trying password logins (no hourly MFA mails, no lockouts). Guides live in `app/h
 
 Logging in through SSO returns to the page you asked for, so notification links survive an expired session.
 
+## Weight vs. training (body page)
+
+`/body` has a weekly chart of bodyweight against training: weight (median weigh-in of the week), a strength
+index and logged sets as bars (cardio and whole-body machines excluded). The strength index is the median, over
+exercises logged in 3+ weeks, of each exercise's best Epley e1RM that week (sets of ≤ 12 reps), as % of that
+exercise's own median. "Strength per kg" divides it by bodyweight. A verdict above the chart reads the
+slopes of the last 8 weeks (`app/progress.go`).
+
+Total volume load (kg × reps) is only in the tooltip. It is a poor proxy for muscle growth: it rises when you add
+sets or reps, and the hypertrophy dose-response research counts hard sets per muscle instead (Schoenfeld,
+Ogborn & Krieger 2017). Strength holding or rising while weight drops means fat loss with muscle most likely kept,
+not proof of growth: an energy deficit blunts lean-mass gains but not strength gains (Murphy & Koehler 2022), and
+strength and size can change separately (Loenneke et al. 2019).
+
 ## Weigh-in check-in and insights
 
 Garmin is polled hourly (`GARMIN_INTERVAL`, last 14 days) plus a daily full run. The first new weigh-in of a local day
