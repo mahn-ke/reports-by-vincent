@@ -17,6 +17,20 @@
   <a href="/insights/{{.ID}}" class="btn btn-sm btn-outline-primary">Open</a>
 </div></div>
 {{end}}
+{{with .Checkpoint}}
+<div class="card mb-3"><div class="card-body">
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+    <div class="me-auto">
+      <h6 class="card-subtitle text-body-secondary mb-1">Latest checkpoint · {{.Date}} · {{f1 .Snapshot.WeightKg}} kg</h6>
+      <div class="fw-semibold text-{{.Cmp.Tone}}">{{.Cmp.Headline}}</div>
+    </div>
+    <a href="/checkpoints/{{.Week}}" class="btn btn-sm btn-outline-primary">Open</a>
+  </div>
+  {{if .Cmp.Indicators}}<div class="d-flex flex-wrap gap-1 mt-2">
+    {{range .Cmp.Indicators}}<span class="badge border border-{{.Tone}} text-{{.Tone}}">{{if eq .Tone "success"}}▲{{else if eq .Tone "danger"}}▼{{else}}={{end}} {{.Label}} {{.Delta}}</span>{{end}}
+  </div>{{end}}
+</div></div>
+{{end}}
 <div class="row g-3">
   <div class="col-sm-6 col-lg-3">
     <div class="card h-100">

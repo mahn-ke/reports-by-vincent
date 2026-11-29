@@ -113,6 +113,24 @@ Ogborn & Krieger 2017). Strength holding or rising while weight drops means fat 
 not proof of growth: an energy deficit blunts lean-mass gains but not strength gains (Murphy & Koehler 2022), and
 strength and size can change separately (Loenneke et al. 2019).
 
+## Checkpoints
+
+`/checkpoints` freezes 4-week snapshots of weight, training and nutrition (`app/checkpoints.go`, stored in the
+`checkpoints` table). A checkpoint is taken at the first full window, when the weekly weight comes back within 0.5 kg
+of a checkpoint 8+ weeks older (**revisit**), when it moved 2+ kg since the last one, or 6 weeks after the last one,
+with at least 3 weeks in between. The running week is never frozen.
+
+Each checkpoint is compared with the newest earlier one at about the same weight (±1 kg, windows not overlapping),
+else with the previous one: "When you were around 82 kg you did …". Indicators: strength (median change of each
+exercise's best e1RM over the exercises in both windows), strength per kg, volume load per kg bodyweight, hard sets
+and sessions per week, protein (g/kg), calories (context) and, at the same weight, scale body fat. They feed "keep
+doing" and "look at" lists; the detail page also lists top lift changes, sets per muscle group, and lets you pick
+any earlier checkpoint to compare with. The dashboard shows the latest one.
+
+Loading the page (or the dashboard) inserts checkpoints that the data yields but the table lacks, so past
+checkpoints appear retroactively. Existing rows are never overwritten; **Regenerate** deletes all and rebuilds them
+(after a backfill or a rule change).
+
 ## Weigh-in check-in and insights
 
 The `/body` chart defaults to a linear time axis with weekly grid intervals, so gaps between measurements

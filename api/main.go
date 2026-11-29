@@ -76,6 +76,9 @@ func main() {
 		r.Get("/recommendation-actions/accepted", h.ListAcceptedActions)
 		r.Get("/phases", h.ListPhases)
 		r.Post("/phases", h.StartPhase)
+		r.Get("/checkpoints", h.ListCheckpoints)
+		r.Post("/checkpoints", h.CreateCheckpoints)
+		r.Delete("/checkpoints", h.DeleteCheckpoints)
 	})
 
 	// OIDC-protected, admin-only routes for external clients (exposed via nginx at /api/). Skipped if OIDC_ISSUER is not configured.

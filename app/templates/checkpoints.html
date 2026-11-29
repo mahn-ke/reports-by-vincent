@@ -1,0 +1,36 @@
+{{define "title"}}Checkpoints{{end}}
+{{define "content"}}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h2 class="mb-0 me-auto">Checkpoints</h2>
+  <form method="post" action="/checkpoints/regenerate" class="mb-0">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <button class="btn btn-sm btn-outline-secondary" title="Delete all checkpoints and rebuild them from the current data">Regenerate</button>
+  </form>
+</div>
+<p class="text-body-secondary small">
+  A checkpoint freezes 4 weeks of weight, training and nutrition. One is taken when your weight comes back to an earlier
+  checkpoint's level, when it moved 2+ kg, or every 6 weeks. Each is compared with the last time you were at about the same
+  weight (±1 kg): at the same bodyweight, more strength and more load per kg mean real progress. Missing checkpoints are
+  generated from your history when this page loads.
+</p>
+{{with .Error}}<div class="alert alert-danger">{{.}}</div>{{end}}
+{{range .Rows}}
+<a href="/checkpoints/{{.Week}}" class="card mb-2 text-decoration-none text-reset">
+  <div class="card-body py-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <span class="fw-semibold">{{.Date}}</span>
+      <span class="badge text-bg-dark">{{f1 .Snapshot.WeightKg}} kg</span>
+      <span class="badge text-bg-secondary">{{.ReasonLabel}}</span>
+      <span class="ms-auto small text-{{.Cmp.Tone}}">{{.Cmp.Headline}}</span>
+    </div>
+    {{if .Cmp.Indicators}}
+    <div class="d-flex flex-wrap gap-1 mt-1">
+      {{range .Cmp.Indicators}}<span class="badge border border-{{.Tone}} text-{{.Tone}}">{{if eq .Tone "success"}}▲{{else if eq .Tone "danger"}}▼{{else}}={{end}} {{.Label}} {{.Delta}}</span>{{end}}
+    </div>
+    {{end}}
+  </div>
+</a>
+{{else}}
+<div class="alert alert-secondary">No checkpoints yet. The first one needs 4 weeks with weigh-ins and logged sets.</div>
+{{end}}
+{{end}}

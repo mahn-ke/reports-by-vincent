@@ -1,0 +1,81 @@
+{{define "title"}}Checkpoint {{.Cur.Date}}{{end}}
+{{define "content"}}
+{{$s := .Cur.Snapshot}}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <a href="/checkpoints" class="btn btn-sm btn-outline-secondary">← All</a>
+  {{with .Prev}}<a href="/checkpoints/{{.Week}}" class="btn btn-sm btn-outline-secondary">‹ {{.Date}}</a>{{end}}
+  <h2 class="mb-0 mx-2">{{.Cur.Date}} · {{f1 $s.WeightKg}} kg</h2>
+  {{with .Next}}<a href="/checkpoints/{{.Week}}" class="btn btn-sm btn-outline-secondary">{{.Date}} ›</a>{{end}}
+  <span class="badge text-bg-secondary ms-auto">{{.Cur.ReasonLabel}}</span>
+</div>
+<p class="small text-body-secondary">Window {{$s.From}} – {{$s.Week}} ({{$s.Weeks}} weeks), values per week.</p>
+
+{{with .Cmp}}
+<div class="alert alert-{{.Tone}}"><strong>{{.Headline}}</strong></div>
+{{if .Ref}}
+<div class="card mb-3"><div class="card-body">
+  <h5 class="card-title">
+    {{if .SameWeight}}When you were around {{f1 .Ref.Snapshot.WeightKg}} kg ({{.Ref.Date}}), you did:{{else}}At the previous checkpoint ({{.Ref.Date}}, {{f1 .Ref.Snapshot.WeightKg}} kg), you did:{{end}}
+  </h5>
+  <ul class="list-unstyled mb-0">
+    {{range .Indicators}}
+    <li class="py-1 border-bottom d-flex flex-wrap gap-2 align-items-baseline">
+      <span class="badge text-bg-{{.Tone}}" style="min-width:2.2em">{{if eq .Tone "success"}}▲{{else if eq .Tone "danger"}}▼{{else}}={{end}}</span>
+      <span class="me-auto">{{.Label}}: <b>{{.Then}}</b> → now <b>{{.Now}}</b> <span class="text-{{.Tone}}">({{.Delta}})</span></span>
+      {{with .Note}}<small class="text-body-secondary">{{.}}</small>{{end}}
+    </li>
+    {{end}}
+  </ul>
+</div></div>
+<div class="row g-3 mb-3">
+  <div class="col-md-6"><div class="card h-100 border-success"><div class="card-body">
+    <h6 class="text-success">Keep doing</h6>
+    <ul class="mb-0">{{range .Keep}}<li>{{.}}</li>{{else}}<li class="text-body-secondary">Nothing clearly better than back then.</li>{{end}}</ul>
+  </div></div></div>
+  <div class="col-md-6"><div class="card h-100 border-danger"><div class="card-body">
+    <h6 class="text-danger">Look at</h6>
+    <ul class="mb-0">{{range .Watch}}<li>{{.}}</li>{{else}}<li class="text-body-secondary">Nothing clearly worse than back then.</li>{{end}}</ul>
+  </div></div></div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-md-6"><div class="card h-100"><div class="card-body">
+    <h6>Lifts ({{.SharedLifts}} in both windows)</h6>
+    <table class="table table-sm mb-0">
+      {{range .Gainers}}<tr><td>{{.Name}}</td><td class="text-end">{{f1 .Then}} → {{f1 .Now}} kg</td><td class="text-end text-success">{{signed .Pct}} %</td></tr>{{end}}
+      {{range .Losers}}<tr><td>{{.Name}}</td><td class="text-end">{{f1 .Then}} → {{f1 .Now}} kg</td><td class="text-end text-danger">{{signed .Pct}} %</td></tr>{{end}}
+    </table>
+    <small class="text-body-secondary">Best estimated 1RM per window (sets ≤ 12 reps), top 3 gains and losses.</small>
+  </div></div></div>
+  <div class="col-md-6"><div class="card h-100"><div class="card-body">
+    <h6>Sets per muscle group per week</h6>
+    <table class="table table-sm mb-0">
+      {{range .Muscles}}<tr><td>{{.Group}}</td><td class="text-end">{{f1 .Then}} → <span class="text-{{.Tone}}">{{f1 .Now}}</span></td></tr>{{end}}
+    </table>
+  </div></div></div>
+</div>
+{{end}}
+{{end}}
+
+<form method="get" class="d-flex flex-wrap gap-2 align-items-center mb-3">
+  <label for="vs" class="small">Compare with</label>
+  <select id="vs" name="vs" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+    {{$ref := .Cmp.Ref}}
+    {{range .AllEarlier}}<option value="{{.Week}}" {{if $ref}}{{if eq $ref.Week .Week}}selected{{end}}{{end}}>{{.Date}} · {{f1 .Snapshot.WeightKg}} kg</option>{{end}}
+  </select>
+  {{if .Refs}}<small class="text-body-secondary">Same weight (±1 kg): {{range $i, $r := .Refs}}{{if $i}}, {{end}}<a href="?vs={{$r.Week}}">{{$r.Date}}</a>{{end}}</small>{{end}}
+</form>
+
+<div class="card"><div class="card-body small">
+  <h6>Snapshot</h6>
+  <div class="row row-cols-2 row-cols-md-4 g-2">
+    <div>Sessions <b>{{f1 $s.Sessions}}</b>/wk</div>
+    <div>Hard sets <b>{{f1 $s.Sets}}</b>/wk</div>
+    <div>Volume <b>{{printf "%.0f" $s.Volume}}</b> kg/wk</div>
+    <div>Volume/kg <b>{{printf "%.0f" $s.VolumePerKg}}</b></div>
+    {{with $s.Kcal}}<div>Calories <b>{{printf "%.0f" (deref .)}}</b></div>{{end}}
+    {{with $s.ProteinPerKg}}<div>Protein <b>{{f1 (deref .)}}</b> g/kg</div>{{end}}
+    {{with $s.BodyFat}}<div>Body fat <b>{{f1 (deref .)}}</b> %</div>{{end}}
+    <div>Nutrition days <b>{{$s.NutritionDays}}</b></div>
+  </div>
+</div></div>
+{{end}}

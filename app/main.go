@@ -111,13 +111,19 @@ type WorkoutLogEntry struct {
 // --- Template rendering ---
 
 var funcMap = template.FuncMap{
-	"add":        func(a, b int) int { return a + b },
-	"refs":       refsHTML,
-	"phaseName":  func(k string) string { return phaseLabels[k] },
-	"pct":        func(f float64) string { return fmt.Sprintf("%.0f %%", f*100) },
-	"f1":         func(f float64) string { return fmt.Sprintf("%.1f", f) },
-	"f2":         func(f float64) string { return fmt.Sprintf("%.2f", f) },
-	"signed":     func(f float64) string { return fmt.Sprintf("%+.2f", f) },
+	"add":       func(a, b int) int { return a + b },
+	"refs":      refsHTML,
+	"phaseName": func(k string) string { return phaseLabels[k] },
+	"pct":       func(f float64) string { return fmt.Sprintf("%.0f %%", f*100) },
+	"f1":        func(f float64) string { return fmt.Sprintf("%.1f", f) },
+	"f2":        func(f float64) string { return fmt.Sprintf("%.2f", f) },
+	"signed":    func(f float64) string { return fmt.Sprintf("%+.2f", f) },
+	"deref": func(p *float64) float64 {
+		if p == nil {
+			return 0
+		}
+		return *p
+	},
 	"scoreClass": func(s recommend.Scorecard) string { return "text-" + scoreColor(s) },
 	"scoreBg":    func(s recommend.Scorecard) string { return "bg-" + scoreColor(s) },
 	"seq": func(n int) []int {
@@ -350,6 +356,7 @@ type dashboardData struct {
 	LastTrainDate  string
 	Issues         []fixRow
 	Insight        *RecommendationRun
+	Checkpoint     *checkpointRow
 }
 
 func (a *App) handleDashboard(w http.ResponseWriter, r *http.Request) {
@@ -386,6 +393,10 @@ func (a *App) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	var run RecommendationRun
 	if _, err := a.apiGetStatus(r.Context(), "/internal/recommendation-runs/latest", &run); err == nil {
 		data.Insight = &run
+	}
+	if cps, err := a.syncCheckpoints(r.Context()); err == nil && len(cps) > 0 {
+		cur := cps[len(cps)-1]
+		data.Checkpoint = &checkpointRow{cur, compareCheckpoints(cur, defaultRef(cps, cur))}
 	}
 	renderTemplate(w, "dashboard", data)
 }
@@ -921,6 +932,9 @@ func main() {
 			r.Post("/insights/run", app.handleInsightsRun)
 			r.Post("/insights/phase", app.handleInsightsPhase)
 			r.Get("/insights/{id}", app.handleInsights)
+			r.Get("/checkpoints", app.handleCheckpoints)
+			r.Post("/checkpoints/regenerate", app.handleCheckpointsRegenerate)
+			r.Get("/checkpoints/{week}", app.handleCheckpoint)
 			r.Post("/insights/{id}/decide", app.handleInsightsDecide)
 		})
 	})
