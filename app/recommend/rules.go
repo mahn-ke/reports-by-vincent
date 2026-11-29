@@ -46,7 +46,7 @@ var Catalogue = []CatalogueEntry{
 
 	{"M1", "macros", "protein", "Eat more protein", []int{6, 29, 1, 34, 7}},
 	{"M6", "macros", "fat", "Keep dietary fat at a healthy minimum", []int{31, 35, 37}},
-	{"M4", "macros", "carbs", "Eat more carbs, around training", []int{31, 1}},
+	{"M4", "macros", "carbs", "Eat more carbs, around training", []int{39, 31, 1}},
 	{"M2", "macros", "", "Protein on target", []int{6, 29, 34}},
 	{"M3", "macros", "", "Take the cut from carbs or fat, never protein", []int{1, 30}},
 	{"M5", "macros", "", "Where to cut: carbs or fat, whichever is higher", []int{30, 31}},

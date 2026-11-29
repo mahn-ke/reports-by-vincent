@@ -63,6 +63,8 @@ type Config struct {
 	ProteinDeficitGPerKgFFM float64 `json:"protein_deficit_g_per_kg_ffm"`
 	ProteinDeficitGPerKg    float64 `json:"protein_deficit_g_per_kg"`
 	ProteinFloorGPerKg      float64 `json:"protein_floor_g_per_kg"` // RDA: zero score here
+	CarbsMinGPerKg          float64 `json:"carbs_min_g_per_kg"`     // below: ketogenic range, may cost lean mass
+	CarbsHighVolumeSets     float64 `json:"carbs_high_volume_sets"` // sets per muscle per session above which carbs help
 	// Intake per kg FFM below which energy availability is certainly low (exercise expenditure
 	// would only lower it further). Mountjoy 2023: ~30 for women (debated), ~9–25 for men.
 	LowIntakeKcalPerKgFFM map[string]float64 `json:"low_intake_kcal_per_kg_ffm"`
@@ -156,6 +158,8 @@ func DefaultConfig() Config {
 		ProteinDeficitGPerKgFFM: 2.3,
 		ProteinDeficitGPerKg:    1.8,
 		ProteinFloorGPerKg:      0.8,
+		CarbsMinGPerKg:          1.5,
+		CarbsHighVolumeSets:     10,
 		LowIntakeKcalPerKgFFM:   map[string]float64{"female": 30, "male": 25, "": 25},
 
 		MinWeeksBeforeCut:  2,

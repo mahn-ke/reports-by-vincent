@@ -105,3 +105,36 @@ func TestScoreFatBands(t *testing.T) {
 		}
 	}
 }
+
+func TestScoreCarbsDependOnTrainingSignal(t *testing.T) {
+	carbs := func(r Result) Check {
+		for _, c := range ScoreOf(r, DefaultConfig()).Checks {
+			if c.Name == "Carbs for training" {
+				return c
+			}
+		}
+		t.Fatal("no carbs check")
+		return Check{}
+	}
+	r := goodResult()
+	r.Metrics.CarbsGPerKg = 2.0 // high protein, moderate carbs, strength fine: no penalty
+	if c := carbs(r); c.Status != CheckMet {
+		t.Fatalf("moderate carbs, no signal: %+v", c)
+	}
+	r.Metrics.StrengthPctPerWeek = -2 // strength dropping: now needs 3 g/kg
+	if c := carbs(r); c.Status != CheckPartial {
+		t.Fatalf("strength down: %+v", c)
+	}
+	r = goodResult()
+	r.Metrics.CarbsGPerKg = 2.0
+	r.Metrics.SetsPerMuscleWeek = map[string]float64{"chest": 24}
+	r.Metrics.MuscleFrequencyWeek = map[string]float64{"chest": 2} // 12 sets per session
+	if c := carbs(r); c.Status != CheckPartial {
+		t.Fatalf("high volume: %+v", c)
+	}
+	r = goodResult()
+	r.Metrics.CarbsGPerKg = 0.4 // ketogenic range
+	if c := carbs(r); c.Status != CheckMissed {
+		t.Fatalf("keto range: %+v", c)
+	}
+}

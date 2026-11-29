@@ -179,14 +179,20 @@ func ScoreOf(res Result, cfg Config) Scorecard {
 		cs = append(cs, scored("nutrition", "Dietary fat", 6, fatFrac,
 			fmt.Sprintf("%.0f %% of kcal, %.2f g/kg (target %.0f–%.0f %% and ≥%.1f g/kg).", m.FatPctKcal, m.FatGPerKg, cfg.FatMinPctKcal, cfg.FatHighPctKcal, cfg.FatMinGPerKg), 31, 35, 37))
 
-		// Carbs: ≥3 g/kg fuels lifting (ACSM light-training band; Iraki ≥3–5). In a deficit low
-		// carbs cost only half, because the carb/fat split barely changes fat loss.
-		carbFrac := linear(m.CarbsGPerKg, 1.5, cfg.CarbsLowGPerKg)
-		if phase == PhaseDeficit {
-			carbFrac = 0.5 + 0.5*carbFrac
+		// Carbs: in a fed state, carb intake doesn't change lifting performance for sessions up to
+		// ~10 sets per muscle (Henselmans 2022), and carbs on top of enough protein don't raise
+		// muscle protein synthesis. So ≥3 g/kg (ACSM) is only required when strength is dropping
+		// or sessions exceed CarbsHighVolumeSets per muscle; otherwise only very low (ketogenic-
+		// range) intake costs points.
+		need, why := cfg.CarbsMinGPerKg, "no performance signal needs more"
+		if strengthDir(m, cfg) == "down" {
+			need, why = cfg.CarbsLowGPerKg, "strength is dropping"
+		} else if v, mu := maxSetsPerSession(m); v > cfg.CarbsHighVolumeSets {
+			need, why = cfg.CarbsLowGPerKg, fmt.Sprintf("%s gets ~%.0f sets per session", mu, v)
 		}
+		carbFrac := linear(m.CarbsGPerKg, need/3, need)
 		cs = append(cs, scored("nutrition", "Carbs for training", 3, carbFrac,
-			fmt.Sprintf("%.1f g/kg, %.0f %% of kcal (target ≥%.0f g/kg).", m.CarbsGPerKg, m.CarbsPctKcal, cfg.CarbsLowGPerKg), 31, 15, 30))
+			fmt.Sprintf("%.1f g/kg, %.0f %% of kcal (target ≥%.1f g/kg: %s).", m.CarbsGPerKg, m.CarbsPctKcal, need, why), 39, 31, 30))
 	} else {
 		cs = append(cs, noData("nutrition", "Protein", 14, "Unknown: not enough logged days.", 6))
 		cs = append(cs, noData("nutrition", "Dietary fat", 6, "Unknown: not enough logged days.", 31))
@@ -252,6 +258,18 @@ func ScoreOf(res Result, cfg Config) Scorecard {
 	sc := Scorecard{Checks: cs, Score: int(math.Floor(100 * earned / total)), Coverage: known / total}
 	sc.Grade, sc.Summary = grade(sc)
 	return sc
+}
+
+// maxSetsPerSession is the highest weekly sets ÷ weekly frequency across muscle groups.
+func maxSetsPerSession(m Metrics) (float64, string) {
+	var best float64
+	var name string
+	for mu, sets := range m.SetsPerMuscleWeek {
+		if f := m.MuscleFrequencyWeek[mu]; f > 0 && sets/f > best {
+			best, name = sets/f, mu
+		}
+	}
+	return best, name
 }
 
 func grade(s Scorecard) (string, string) {
