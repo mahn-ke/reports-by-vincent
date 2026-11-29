@@ -115,6 +115,10 @@ strength and size can change separately (Loenneke et al. 2019).
 
 ## Weigh-in check-in and insights
 
+The `/body` chart defaults to a linear time axis with weekly grid intervals, so gaps between measurements
+remain visible and more frequent measurements keep their actual dates. Switch **X axis** to **One by one**
+to space measurements evenly. The chart connects recorded measurements; it does not invent missing values.
+
 Garmin is polled hourly (`GARMIN_INTERVAL`, last 14 days) plus a daily full run. The first new weigh-in of a local day
 (`TZ`, under 36 h old) creates a check-in and sends "⚖️ Weigh-in logged" linking to `/checkin/<id>`: fatigue, sleep,
 soreness, stress, hunger (1–5) and an optional waist measurement.
