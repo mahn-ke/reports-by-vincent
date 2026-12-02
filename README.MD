@@ -139,7 +139,8 @@ to space measurements evenly. The chart connects recorded measurements; it does 
 
 Garmin is polled hourly (`GARMIN_INTERVAL`, last 14 days) plus a daily full run. The first new weigh-in of a local day
 (`TZ`, under 36 h old) creates a check-in and sends "⚖️ Weigh-in logged" linking to `/checkin/<id>`: fatigue, sleep,
-soreness, stress, hunger (1–5) and an optional waist measurement.
+soreness, stress, hunger (1–5) and an optional waist measurement. `/checkin/latest` (linked from Insights) opens the
+newest check-in without the notification, e.g. to add or correct the waist; submitting again updates the answers.
 
 Submitting it runs the recommendation engine (`app/recommend`, pure Go, table-tested) and stores a snapshot in
 `recommendation_runs`; `/insights/<id>` shows it. The engine combines the weight trend (EWMA, %/week), the strength

@@ -3,6 +3,7 @@
 <div style="max-width: 52rem">
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
   <h2 class="mb-0 me-auto">Insights</h2>
+  <a href="/checkin/latest" class="btn btn-sm btn-outline-secondary">Latest check-in / waist</a>
   <form method="post" action="/insights/run" class="m-0">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <button class="btn btn-sm btn-outline-secondary">Analyse now</button>

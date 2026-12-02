@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -280,6 +281,22 @@ func (a *App) handleCheckin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	renderTemplate(w, "checkin", checkinPageData{CSRF: a.csrfToken(w, r), Checkin: c, Scales: checkinScales(c)})
+}
+
+// handleCheckinLatest redirects to the newest check-in, so it can be opened (or corrected, e.g.
+// to add a waist measurement) without the weigh-in notification.
+func (a *App) handleCheckinLatest(w http.ResponseWriter, r *http.Request) {
+	var c Checkin
+	status, err := a.apiGetStatus(r.Context(), "/internal/checkins/latest", &c)
+	if status == http.StatusNotFound {
+		http.Error(w, "no check-in yet: one is created with the first weigh-in of a day", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		http.Error(w, "failed to load check-in", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/checkin/"+url.PathEscape(c.ID), http.StatusFound)
 }
 
 func (a *App) handleCheckinSubmit(w http.ResponseWriter, r *http.Request) {

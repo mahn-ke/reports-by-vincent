@@ -77,6 +77,23 @@ func (h *Handler) GetCheckin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, c)
 }
 
+// LatestCheckin returns the newest check-in, answered or not, so the app can link to it
+// without a notification (e.g. to add a waist measurement).
+func (h *Handler) LatestCheckin(w http.ResponseWriter, r *http.Request) {
+	var c Checkin
+	err := scanCheckin(h.db.QueryRow(r.Context(),
+		`SELECT `+checkinCols+` FROM checkins ORDER BY measured_at DESC LIMIT 1`), &c)
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		http.Error(w, "query failed", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, c)
+}
+
 // ListCheckins returns completed check-ins, oldest first.
 func (h *Handler) ListCheckins(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.db.Query(r.Context(),

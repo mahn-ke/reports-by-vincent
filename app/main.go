@@ -926,6 +926,7 @@ func main() {
 			r.Post("/fix/myfitnesspal/cookie", app.handleMFPCookie)
 			r.Post("/fix/garmin/login", app.handleGarminLogin)
 			r.Get("/fix/{source}", app.handleFix)
+			r.Get("/checkin/latest", app.handleCheckinLatest)
 			r.Get("/checkin/{id}", app.handleCheckin)
 			r.Post("/checkin/{id}", app.handleCheckinSubmit)
 			r.Get("/insights", app.handleInsights)

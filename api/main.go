@@ -68,6 +68,7 @@ func main() {
 		r.Post("/source-status/{source}/notified", h.MarkSourceNotified)
 		r.Post("/checkins", h.CreateCheckin)
 		r.Get("/checkins", h.ListCheckins)
+		r.Get("/checkins/latest", h.LatestCheckin)
 		r.Get("/checkins/{id}", h.GetCheckin)
 		r.Post("/checkins/{id}", h.CompleteCheckin)
 		r.Post("/recommendation-runs", h.CreateRecommendationRun)
