@@ -3,11 +3,14 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"regexp"
 )
 
-// settingValues lists the settings that can be stored and their allowed values; "" removes one.
-var settingValues = map[string]map[string]bool{
-	"sex": {"male": true, "female": true, "": true},
+// settingValid lists the settings that can be stored and checks a value; "" removes a setting.
+var settingValid = map[string]func(string) bool{
+	"sex": func(v string) bool { return v == "male" || v == "female" || v == "" },
+	// assisted: wger exercise ids logged as machine assistance, comma-separated, or "none"
+	"assisted": regexp.MustCompile(`^(none|\d+(,\d+)*)?$`).MatchString,
 }
 
 // ListSettings returns the stored profile settings as an object.
@@ -38,7 +41,7 @@ func (h *Handler) PutSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for k, v := range in {
-		if allowed, ok := settingValues[k]; !ok || !allowed[v] {
+		if valid, ok := settingValid[k]; !ok || !valid(v) {
 			http.Error(w, "invalid setting "+k, http.StatusBadRequest)
 			return
 		}

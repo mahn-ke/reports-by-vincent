@@ -116,6 +116,7 @@ func (a *App) buildInput(ctx context.Context, now time.Time) (recommend.Input, e
 		}
 	}
 
+	entries = applyAssisted(entries, body, profileAssisted()) // working load of assisted sets
 	cfg := engineConfig()
 	in := recommend.Input{Now: now}
 	for _, b := range body {

@@ -58,6 +58,7 @@ var focusStandardGroups = map[string][]string{
 	"romanian-deadlift": {"Hamstrings", "Glutes"}, "deadlift": {"Glutes", "Hamstrings"},
 	"dumbbell-bulgarian-split-squat": {"Quads", "Glutes"}, "dumbbell-lunge": {"Quads", "Glutes"},
 	"leg-extension": {"Quads"}, "seated-leg-curl": {"Hamstrings"}, "lying-leg-curl": {"Hamstrings"},
+	"dips": {"Triceps", "Chest"}, "pull-ups": {"Lats"},
 	"hack-squat": {"Quads"}, "sled-leg-press": {"Quads", "Glutes"}, "hip-thrust": {"Glutes"}, "front-squat": {"Quads"},
 }
 
@@ -73,6 +74,7 @@ type FocusLift struct {
 	Standard   string    // Strength Level name of the standard
 	E1RM       float64   // best estimated 1RM in the window
 	HighReps   bool      // estimated from sets above progressMaxReps only: less reliable
+	Note       string    // how the load was derived (per dumbbell, assisted, bodyweight), empty for the logged weight
 	Level      float64   // 0..5
 	Thresholds []float64 // kg for Beginner..Elite at your bodyweight
 	Expected   float64   // kg at your overall level
@@ -189,8 +191,47 @@ func weightAtLevel(level float64, th []float64) float64 {
 	return th[i-1] + (level-float64(i))*(th[i]-th[i-1])
 }
 
+// loadFor is the load a set is compared with: half the logged total for two-dumbbell exercises (the
+// standards count one dumbbell); the whole body for bodyweight standards (dips, pull-ups), i.e. bodyweight
+// plus the added weight, or for assisted sets the working load entries already carry (applyAssisted).
+func loadFor(e WorkoutLogEntry, std strengthStandard, assisted map[int]bool, bodyweight float64) float64 {
+	switch {
+	case focusTwoDumbbells[e.ExerciseID]:
+		return e.Weight / 2
+	case std.Reps && assisted[e.ExerciseID]:
+		return e.Weight
+	case std.Reps:
+		return bodyweight + e.Weight
+	}
+	return e.Weight
+}
+
+// repsThresholds turns a bodyweight standard's max reps per level into the load lifted once (Epley):
+// bodyweight × (1 + (reps − 1) / 30). This matches the 1RMs Strength Level states for these exercises
+// (dips, Intermediate: 20 reps ≈ +49 kg at about 80 kg). Zero reps ("< 1") gives just under bodyweight.
+func repsThresholds(reps []float64, bodyweight float64) []float64 {
+	out := make([]float64, len(reps))
+	for i, r := range reps {
+		out[i] = bodyweight * (1 + (r-1)/30)
+	}
+	return out
+}
+
+// liftNote explains how a lift's load was derived, empty when it is the logged weight.
+func liftNote(id int, std strengthStandard, assisted map[int]bool) string {
+	switch {
+	case focusTwoDumbbells[id]:
+		return "per dumbbell: the logged total ÷ 2"
+	case std.Reps && assisted[id]:
+		return "assisted: bodyweight that day − machine assistance"
+	case std.Reps:
+		return "bodyweight + added weight"
+	}
+	return ""
+}
+
 func computeFocus(now time.Time, sex string, body []BodyMeasurement, entries []WorkoutLogEntry,
-	exercises []WorkoutExercise) FocusReport {
+	exercises []WorkoutExercise, assisted map[int]bool) FocusReport {
 	r := FocusReport{Sex: sex}
 	if sex != "male" && sex != "female" {
 		r.Problem = "The strength standards differ by sex. Set it on the settings page."
@@ -223,10 +264,12 @@ func computeFocus(now time.Time, sex string, body []BodyMeasurement, entries []W
 				sets[g]++
 			}
 		}
-		if e.Weight <= 0 || e.Repetitions <= 0 || e.Repetitions > focusHighRepMax {
+		std := strengthStandards[focusExerciseStandards[e.ExerciseID]]
+		load := loadFor(e, std, assisted, r.BodyweightKg)
+		if load <= 0 || e.Repetitions <= 0 || e.Repetitions > focusHighRepMax {
 			continue
 		}
-		v := e.Weight * (1 + float64(e.Repetitions-1)/30) // Epley, as progressE1RM
+		v := load * (1 + float64(e.Repetitions-1)/30) // Epley, as progressE1RM
 		if e.Repetitions <= progressMaxReps {
 			best[e.ExerciseID] = math.Max(best[e.ExerciseID], v)
 		} else {
@@ -274,12 +317,15 @@ func computeFocus(now time.Time, sex string, body []BodyMeasurement, entries []W
 			rows = std.Female
 		}
 		th := thresholdsAt(rows, r.BodyweightKg)
+		if std.Reps {
+			th = repsThresholds(th, r.BodyweightKg)
+		}
 		e1rm, high := best[id], false
 		if e1rm == 0 {
 			e1rm, high = bestHigh[id], true
 		}
 		l := &FocusLift{ExerciseID: id, Name: exerciseLabel(ex, id), Standard: std.Name, E1RM: math.Round(e1rm*10) / 10,
-			HighReps: high, Level: levelOf(e1rm, th), Thresholds: th, Groups: gs}
+			HighReps: high, Level: levelOf(e1rm, th), Thresholds: th, Groups: gs, Note: liftNote(id, std, assisted)}
 		lifts = append(lifts, l)
 	}
 

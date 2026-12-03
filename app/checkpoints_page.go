@@ -19,11 +19,10 @@ func (a *App) syncCheckpoints(ctx context.Context) ([]Checkpoint, error) {
 		return nil, err
 	}
 	var body []BodyMeasurement
-	var entries []WorkoutLogEntry
 	var exercises []WorkoutExercise
 	var nutrition []NutritionLog
 	a.apiGet(ctx, "/internal/body", &body)
-	a.apiGet(ctx, "/internal/workout/entries", &entries)
+	entries := a.workoutEntries(ctx, body)
 	a.apiGet(ctx, "/internal/workout/exercises", &exercises)
 	a.apiGet(ctx, "/internal/nutrition", &nutrition)
 

@@ -5,6 +5,9 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"sort"
+	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -59,8 +62,15 @@ func (a *App) loadProfile(next http.Handler) http.Handler {
 	})
 }
 
+type assistedOption struct {
+	ID       int
+	Name     string
+	Selected bool
+}
+
 type settingsPageData struct {
 	CSRF         string
+	Assisted     []assistedOption // exercises you logged, the assisted ones first
 	Sex          string
 	SexSource    string
 	EnvSex       string
@@ -71,11 +81,29 @@ type settingsPageData struct {
 
 func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 	var body []BodyMeasurement
+	var exercises []WorkoutExercise
 	a.apiGet(r.Context(), "/internal/body", &body)
+	a.apiGet(r.Context(), "/internal/workout/exercises", &exercises)
 	renderTemplate(w, "settings", settingsPageData{
 		CSRF: a.csrfToken(w, r), Sex: profileSex(), SexSource: profileSexSource(), EnvSex: os.Getenv("PROFILE_SEX"),
 		BodyweightKg: focusBodyweight(body), Saved: r.URL.Query().Get("saved") == "1",
+		Assisted: assistedOptions(exercises, profileAssisted()),
 	})
+}
+
+// assistedOptions lists the exercises for the assisted checkboxes: the assisted ones first, then by name.
+func assistedOptions(exercises []WorkoutExercise, assisted map[int]bool) []assistedOption {
+	out := make([]assistedOption, 0, len(exercises))
+	for _, e := range exercises {
+		out = append(out, assistedOption{ID: e.ID, Name: exerciseLabel(e, e.ID), Selected: assisted[e.ID]})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Selected != out[j].Selected {
+			return out[i].Selected
+		}
+		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+	})
+	return out
 }
 
 func (a *App) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
@@ -84,7 +112,21 @@ func (a *App) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid sex", http.StatusBadRequest)
 		return
 	}
-	if err := a.apiPost(r.Context(), "/internal/settings", map[string]string{"sex": sex}, nil); err != nil {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
+		return
+	}
+	var ids []int
+	for _, v := range r.Form["assisted"] {
+		id, err := strconv.Atoi(v)
+		if err != nil || id <= 0 {
+			http.Error(w, "invalid exercise", http.StatusBadRequest)
+			return
+		}
+		ids = append(ids, id)
+	}
+	settings := map[string]string{"sex": sex, "assisted": formatAssisted(ids)}
+	if err := a.apiPost(r.Context(), "/internal/settings", settings, nil); err != nil {
 		slog.Error("saving settings failed", "err", err)
 		http.Error(w, "saving failed", http.StatusBadGateway)
 		return

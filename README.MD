@@ -74,6 +74,15 @@ overall level ("if you bench X you should leg press Y").
 Weekly sets per group (last 4 weeks, by wger's tags as in the calendar) decide the advice: below 10 sets a week more
 volume (Schoenfeld 2017), otherwise train the group first in the session (Simão 2012).
 
+Two-dumbbell exercises are logged as the total of both dumbbells; Strength Level counts one dumbbell, so focus halves
+them (`focusTwoDumbbells`). Dips and pull-ups have reps standards (max reps at bodyweight); focus turns them into a load
+with Epley, which matches the 1RMs Strength Level states, and compares the whole body moved.
+
+**Assisted exercises** (assisted dip and pull-up machines) are logged with the machine setting, the weight that helps.
+Every page (calendar, body, checkpoints, insights, focus) uses bodyweight that day (latest weigh-in on or before it)
+minus that setting instead: 20 kg of assistance at 90 kg is a set at 70 kg (`app/assisted.go`). Which exercises are
+assisted is set on `/settings` (default: Dips and Pull-ups). Checkpoints are frozen, so regenerate them after changing it.
+
 The standards are in `app/focus_standards.go`, copied from the "By Bodyweight" tables at
 `https://strengthlevel.com/strength-standards/<slug>/kg` (2026-12-04). `focusExerciseStandards` maps wger exercise ids
 to them; exercises without a fitting standard (high-incline smith press, cable press-arounds, ...) only count towards

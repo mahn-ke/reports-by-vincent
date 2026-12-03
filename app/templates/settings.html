@@ -18,6 +18,20 @@
         Picks the strength standards on <a href="/focus">Focus</a> and the target rates of weight change in
         <a href="/insights">Insights</a>. Without it, Focus can't rank anything and Insights uses a flat ~0.5 %/week.
       </div>
+      <label class="form-label mt-2">Assisted exercises</label>
+      <div class="form-text mt-0 mb-2">
+        Tick exercises on an assisted machine (dips, pull-ups) that you log with the machine setting, the weight that
+        helps you. Every page then uses your bodyweight that day minus that weight: 20 kg of assistance at 90 kg is a
+        set at 70 kg. After changing this, regenerate the <a href="/checkpoints">checkpoints</a>.
+      </div>
+      <div class="border rounded p-2 mb-3" style="max-height:14rem;overflow-y:auto;">
+        {{range .Assisted}}
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="assisted" value="{{.ID}}" id="assisted-{{.ID}}" {{if .Selected}}checked{{end}}>
+          <label class="form-check-label" for="assisted-{{.ID}}">{{.Name}}</label>
+        </div>
+        {{else}}<div class="small text-body-secondary">No exercises synced from wger yet.</div>{{end}}
+      </div>
       <button class="btn btn-primary">Save</button>
     </form>
   </div>
@@ -29,6 +43,8 @@
     <table class="table table-sm mb-0">
       <tr><th scope="row" class="fw-normal text-body-secondary">Sex</th>
         <td>{{if .Sex}}{{.Sex}} <span class="badge text-bg-secondary">{{if eq .SexSource "settings"}}set here{{else}}deployment default{{end}}</span>{{else}}<span class="text-warning-emphasis">not set</span>{{end}}</td></tr>
+      <tr><th scope="row" class="fw-normal text-body-secondary">Assisted</th>
+        <td>{{$n := 0}}{{range .Assisted}}{{if .Selected}}{{if $n}}, {{end}}{{.Name}}{{$n = 1}}{{end}}{{end}}{{if not $n}}none{{end}}</td></tr>
       <tr><th scope="row" class="fw-normal text-body-secondary">Bodyweight</th>
         <td>{{if .BodyweightKg}}{{f1 .BodyweightKg}} kg <span class="small text-body-secondary">median of the weigh-ins in the 14 days up to the latest</span>{{else}}<span class="text-warning-emphasis">no weigh-in yet</span>{{end}}</td></tr>
     </table>

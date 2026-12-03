@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -91,5 +92,48 @@ func TestSettingsPageRenders(t *testing.T) {
 				t.Errorf("missing sex not shown:\n%s", body)
 			}
 		}
+	}
+}
+
+func TestSettingsSaveSendsSexAndAssisted(t *testing.T) {
+	setStoredProfile(t, nil)
+	var sent []string
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/internal/settings" {
+			b, _ := io.ReadAll(r.Body)
+			sent = append(sent, string(b))
+		}
+		w.Write([]byte(`{}`))
+	}))
+	defer api.Close()
+	a := &App{apiURL: api.URL}
+
+	for _, c := range []struct{ form, want string }{
+		{"sex=male&assisted=475&assisted=194", `{"assisted":"194,475","sex":"male"}`},
+		{"sex=", `{"assisted":"none","sex":""}`}, // no box ticked: none, not the default
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/settings", strings.NewReader(c.form))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		a.handleSettingsSave(rec, req)
+		if rec.Code != http.StatusSeeOther || len(sent) == 0 || strings.TrimSpace(sent[len(sent)-1]) != c.want {
+			t.Errorf("%s: want %s and a redirect, got %d %v", c.form, c.want, rec.Code, sent)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/settings", strings.NewReader("sex=male&assisted=abc"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	a.handleSettingsSave(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("a non-numeric exercise must be refused, got %d", rec.Code)
+	}
+}
+
+func TestAssistedOptionsListTheAssistedFirst(t *testing.T) {
+	got := assistedOptions([]WorkoutExercise{{ID: 1, Name: "bench"}, {ID: 194, Name: "Dips"}, {ID: 2, Name: "Arnold"}},
+		map[int]bool{194: true})
+	if got[0].ID != 194 || !got[0].Selected || got[1].Name != "Arnold" || got[2].Name != "bench" {
+		t.Errorf("want Dips (ticked), then Arnold and bench by name, got %+v", got)
 	}
 }

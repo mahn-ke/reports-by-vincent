@@ -519,9 +519,8 @@ func (a *App) handleBody(w http.ResponseWriter, r *http.Request) {
 	mmJ, _ := json.Marshal(muscleMass)
 
 	var exercises []WorkoutExercise
-	var workout []WorkoutLogEntry
 	a.apiGet(r.Context(), "/internal/workout/exercises", &exercises)
-	a.apiGet(r.Context(), "/internal/workout/entries", &workout)
+	workout := a.workoutEntries(r.Context(), entries)
 	weeks := buildProgress(entries, workout, exercises)
 	progJ, _ := json.Marshal(weeks)
 	if weeks == nil {
@@ -552,11 +551,10 @@ type workoutPageData struct {
 
 func (a *App) handleWorkout(w http.ResponseWriter, r *http.Request) {
 	var exercises []WorkoutExercise
-	var entries []WorkoutLogEntry
 	var body []BodyMeasurement
 	a.apiGet(r.Context(), "/internal/workout/exercises", &exercises)
-	a.apiGet(r.Context(), "/internal/workout/entries", &entries)
 	a.apiGet(r.Context(), "/internal/body", &body)
+	entries := a.workoutEntries(r.Context(), body)
 
 	// Build name map
 	nameMap := make(map[int]string, len(exercises))
@@ -793,11 +791,10 @@ type calendarPageData struct {
 
 func (a *App) handleWorkoutCalendar(w http.ResponseWriter, r *http.Request) {
 	var exercises []WorkoutExercise
-	var entries []WorkoutLogEntry
 	var sessions []WorkoutSession
 	var plans []WorkoutPlanDay
 	a.apiGet(r.Context(), "/internal/workout/exercises", &exercises)
-	a.apiGet(r.Context(), "/internal/workout/entries", &entries)
+	entries := a.workoutEntries(r.Context(), nil)
 	a.apiGet(r.Context(), "/internal/workout/sessions", &sessions)
 	a.apiGet(r.Context(), "/internal/workout/plan", &plans)
 

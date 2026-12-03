@@ -1,6 +1,15 @@
 {{define "title"}}Focus{{end}}
 {{define "content"}}
-<h2 class="mb-2">Focus</h2>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <h2 class="mb-0 me-auto">Focus</h2>
+  <form method="post" action="/wger/resync" class="mb-0">
+    <button class="btn btn-sm btn-outline-secondary" title="Fetch the logs from wger again; the progress shows on the calendar">Resync wger</button>
+  </form>
+</div>
+<p class="small text-body-secondary mb-2">
+  Computed live from the last wger sync, so nothing to regenerate here: after changing logs in wger, resync; after
+  changing <a href="/settings">settings</a>, just reload.
+</p>
 <p class="text-body-secondary small">
   Which muscle groups lag behind the rest of your training. Each exercise's best estimated 1RM of the last 8 weeks is
   placed on public strength standards for your bodyweight{{refs (list 41)}}: 1 Beginner, 2 Novice, 3 Intermediate,
@@ -72,7 +81,7 @@
       <tbody>
       {{range .Lifts}}
       <tr>
-        <td>{{.Name}}<div class="text-body-secondary" style="font-size:0.75em;">vs. {{.Standard}}{{if .HighReps}} · from sets above 12 reps, rough{{end}}</div></td>
+        <td>{{.Name}}<div class="text-body-secondary" style="font-size:0.75em;">vs. {{.Standard}}{{with .Note}} · {{.}}{{end}}{{if .HighReps}} · from sets above 12 reps, rough{{end}}</div></td>
         <td class="text-end">{{f1 .E1RM}} kg</td>
         <td class="text-end">{{f1 .Level}}</td>
         <td class="text-end {{if lt .E1RM .Expected}}text-danger-emphasis{{else}}text-success-emphasis{{end}}">{{f1 .Expected}} kg</td>

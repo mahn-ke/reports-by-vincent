@@ -85,7 +85,7 @@ func groupNamed(t *testing.T, r FocusReport, name string) FocusGroup {
 }
 
 func TestFocusFindsTheLaggingGroup(t *testing.T) {
-	r := computeFocus(focusNow, "male", focusBody(), balancedButLegs(4), focusExercises())
+	r := computeFocus(focusNow, "male", focusBody(), balancedButLegs(4), focusExercises(), nil)
 	if r.Problem != "" {
 		t.Fatal(r.Problem)
 	}
@@ -124,7 +124,7 @@ func TestFocusFindsTheLaggingGroup(t *testing.T) {
 }
 
 func TestFocusWithEnoughVolumeAdvisesOrder(t *testing.T) {
-	r := computeFocus(focusNow, "male", focusBody(), balancedButLegs(40), focusExercises())
+	r := computeFocus(focusNow, "male", focusBody(), balancedButLegs(40), focusExercises(), nil)
 	quads := groupNamed(t, r, "Quads")
 	if quads.SetsPerWeek != 10 || !strings.Contains(quads.Advice, "first in the session") {
 		t.Errorf("10 sets a week: the advice is exercise order, got %+v", quads)
@@ -132,7 +132,7 @@ func TestFocusWithEnoughVolumeAdvisesOrder(t *testing.T) {
 }
 
 func TestFocusUsesTheLevelsOfTheSex(t *testing.T) {
-	r := computeFocus(focusNow, "female", focusBody(), balancedButLegs(4), focusExercises())
+	r := computeFocus(focusNow, "female", focusBody(), balancedButLegs(4), focusExercises(), nil)
 	if r.Problem != "" {
 		t.Fatal(r.Problem)
 	}
@@ -147,7 +147,7 @@ func TestFocusIgnoresOldSetsAndPrefersSetsUpTo12Reps(t *testing.T) {
 	b.entries = balancedButLegs(4)
 	b.add("2026-09-01", 371, 300, 1) // older than 8 weeks
 	b.add("2026-12-01", 94, 40, 20)  // 20 reps: e1RM 66.7, ignored next to the single at 46
-	r := computeFocus(focusNow, "male", focusBody(), b.entries, focusExercises())
+	r := computeFocus(focusNow, "male", focusBody(), b.entries, focusExercises(), nil)
 	if lp := groupNamed(t, r, "Quads").Lifts[0]; lp.E1RM != 162 {
 		t.Errorf("leg press: the old 300 must not count, got %v", lp.E1RM)
 	}
@@ -163,21 +163,21 @@ func TestFocusIgnoresOldSetsAndPrefersSetsUpTo12Reps(t *testing.T) {
 			b.entries[i] = WorkoutLogEntry{Date: "2026-12-01", ExerciseID: 94, Weight: 30, Repetitions: 16}
 		}
 	}
-	r = computeFocus(focusNow, "male", focusBody(), b.entries, focusExercises())
+	r = computeFocus(focusNow, "male", focusBody(), b.entries, focusExercises(), nil)
 	if curl := groupNamed(t, r, "Biceps").Lifts[0]; !curl.HighReps || curl.E1RM != 45 {
 		t.Errorf("curl from 30 × 16: want a rough e1RM of 45, got %+v", curl)
 	}
 }
 
 func TestFocusExplainsWhatIsMissing(t *testing.T) {
-	if r := computeFocus(focusNow, "", focusBody(), balancedButLegs(4), focusExercises()); !strings.Contains(r.Problem, "settings page") {
+	if r := computeFocus(focusNow, "", focusBody(), balancedButLegs(4), focusExercises(), nil); !strings.Contains(r.Problem, "settings page") {
 		t.Errorf("without sex: got %q", r.Problem)
 	}
-	if r := computeFocus(focusNow, "male", nil, balancedButLegs(4), focusExercises()); !strings.Contains(r.Problem, "weigh-in") {
+	if r := computeFocus(focusNow, "male", nil, balancedButLegs(4), focusExercises(), nil); !strings.Contains(r.Problem, "weigh-in") {
 		t.Errorf("without bodyweight: got %q", r.Problem)
 	}
 	few := (&logBuilder{}).add("2026-12-01", 73, 98, 1).add("2026-12-01", 355, 85, 1).entries
-	if r := computeFocus(focusNow, "male", focusBody(), few, focusExercises()); !strings.Contains(r.Problem, "Too few") {
+	if r := computeFocus(focusNow, "male", focusBody(), few, focusExercises(), nil); !strings.Contains(r.Problem, "Too few") {
 		t.Errorf("two groups: got %q", r.Problem)
 	}
 }
@@ -209,8 +209,8 @@ func TestFocusStandardsAreComplete(t *testing.T) {
 
 func TestFocusPageRenders(t *testing.T) {
 	for _, r := range []FocusReport{
-		computeFocus(focusNow, "male", focusBody(), balancedButLegs(4), focusExercises()),
-		computeFocus(focusNow, "", nil, nil, nil),
+		computeFocus(focusNow, "male", focusBody(), balancedButLegs(4), focusExercises(), nil),
+		computeFocus(focusNow, "", nil, nil, nil, nil),
 	} {
 		rec := httptest.NewRecorder()
 		renderTemplate(rec, "focus", r)
@@ -225,5 +225,53 @@ func TestFocusPageRenders(t *testing.T) {
 		if r.Problem != "" && !strings.Contains(body, `href="/settings"`) {
 			t.Errorf("the problem is not shown:\n%s", body)
 		}
+	}
+}
+
+func TestFocusHalvesTwoDumbbellLifts(t *testing.T) {
+	ex := append(focusExercises(), WorkoutExercise{ID: 272, Name: "Hammer curl", Muscles: []string{"Biceps"}})
+	b := &logBuilder{}
+	b.entries = balancedButLegs(4)
+	b.add("2026-12-01", 272, 48, 1) // two 24 kg dumbbells; Intermediate hammer curl at 80 kg is 24 per dumbbell
+	r := computeFocus(focusNow, "male", focusBody(), b.entries, ex, nil)
+	var hammer FocusLift
+	for _, l := range groupNamed(t, r, "Biceps").Lifts {
+		if l.ExerciseID == 272 {
+			hammer = l
+		}
+	}
+	if hammer.E1RM != 24 || !near(hammer.Level, 3) || hammer.Note == "" {
+		t.Errorf("hammer curl: want 24 kg per dumbbell at level 3 with a note, got %+v", hammer)
+	}
+}
+
+func TestFocusScoresAssistedDipsOnTheWorkingLoad(t *testing.T) {
+	ex := append(focusExercises(), WorkoutExercise{ID: 194, Name: "Dips", Muscles: []string{"Triceps", "Chest"}})
+	b := &logBuilder{}
+	b.entries = balancedButLegs(4)
+	// Entries come converted by applyAssisted: 80 kg bodyweight − 0 assistance = 80 kg, 20 reps
+	b.add("2026-12-01", 194, 80, 12)
+	r := computeFocus(focusNow, "male", focusBody(), b.entries, ex, map[int]bool{194: true})
+	dips := groupNamed(t, r, "Triceps").Lifts[0]
+	// At 80 kg the dip standard is 3/10/20/31/42 reps; 12 reps lie between Novice (10) and Intermediate (20)
+	want := 80 * (1 + 11.0/30)
+	if dips.E1RM != float64(int(want*10+0.5))/10 || dips.Level <= 2 || dips.Level >= 3 {
+		t.Errorf("dips: want an e1RM of %.1f between Novice and Intermediate, got %+v", want, dips)
+	}
+	if dips.Thresholds[2] != 131 { // rounded on the page
+		t.Errorf("Intermediate is 20 reps at bodyweight, %.0f kg, got %v", 80*(1+19.0/30), dips.Thresholds)
+	}
+
+	// Not assisted: the logged weight is added to the bodyweight
+	r = computeFocus(focusNow, "male", focusBody(), b.entries, ex, nil)
+	if dips := groupNamed(t, r, "Triceps").Lifts[0]; dips.E1RM <= 160*(1+11.0/30)-0.1 {
+		t.Errorf("weighted dips: want (80 + 80) kg × Epley, got %+v", dips)
+	}
+}
+
+func TestLevelOfWithEqualThresholds(t *testing.T) {
+	th := []float64{58, 58, 70, 80, 90} // female pull-ups at low bodyweight: "< 1" rep for Beginner and Novice
+	if got := levelOf(60, th); got < 2 || got >= 3 || math.IsNaN(got) {
+		t.Errorf("between Novice and Intermediate, got %v", got)
 	}
 }
