@@ -1,0 +1,106 @@
+{{define "title"}}Focus{{end}}
+{{define "content"}}
+<h2 class="mb-2">Focus</h2>
+<p class="text-body-secondary small">
+  Which muscle groups lag behind the rest of your training. Each exercise's best estimated 1RM of the last 8 weeks is
+  placed on public strength standards for your bodyweight{{refs (list 41)}}: 1 Beginner, 2 Novice, 3 Intermediate,
+  4 Advanced, 5 Elite. A muscle group's level is the median of its exercises; your overall level the median of the groups.
+  A group is compared with <em>you</em>, not with other people: "expected" is what the exercise would be at your overall level.
+</p>
+
+{{with .Problem}}<div class="alert alert-secondary">{{.}} <a href="/settings">Settings</a></div>{{else}}
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <span class="badge text-bg-dark fs-6">Overall: {{levelName .Overall}} ({{f1 .Overall}})</span>
+  <span class="badge text-bg-dark fs-6">{{f1 .BodyweightKg}} kg bodyweight</span>
+</div>
+
+{{$focus := false}}
+{{range .Groups}}{{if or (eq .Status "focus") (eq .Status "watch")}}{{$focus = true}}{{end}}{{end}}
+<h5>Focus on</h5>
+{{if $focus}}
+<div class="row g-2 mb-4">
+  {{range .Groups}}{{if or (eq .Status "focus") (eq .Status "watch")}}
+  <div class="col-md-6 col-lg-4">
+    <div class="card h-100 border-{{focusTone .Status}}">
+      <div class="card-body">
+        <div class="d-flex align-items-baseline gap-2">
+          <h5 class="card-title mb-0 me-auto">{{.Name}}</h5>
+          <span class="text-{{focusTone .Status}}-emphasis fw-semibold">−{{f2 .Lag}} levels</span>
+        </div>
+        <div class="small text-body-secondary mb-2">{{levelName .Level}} ({{f1 .Level}}) · {{f1 .SetsPerWeek}} sets/week</div>
+        <p class="mb-0">{{.Advice}}{{if ge .SetsPerWeek 10.0}}{{refs (list 40)}}{{else}}{{refs (list 23)}}{{end}}</p>
+      </div>
+    </div>
+  </div>
+  {{end}}{{end}}
+</div>
+{{else}}
+<div class="alert alert-success">No muscle group is a quarter level or more behind the rest. Keep it balanced.</div>
+{{end}}
+
+<h5>All muscle groups</h5>
+<p class="small text-body-secondary mb-2">Bars on the 0–5 scale; the white line is your overall level.</p>
+{{$overall := .Overall}}
+{{range .Groups}}
+<details class="card mb-2">
+  <summary class="card-body py-2" style="list-style:none;cursor:pointer;">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <span class="fw-semibold" style="min-width:9rem;">{{.Name}}</span>
+      <span class="badge text-bg-{{focusTone .Status}}">{{.Status}}</span>
+      <span class="small text-body-secondary">{{f1 .SetsPerWeek}} sets/week</span>
+      {{if .HasLevel}}<span class="ms-auto small">{{levelName .Level}} ({{f1 .Level}})</span>{{end}}
+    </div>
+    {{if .HasLevel}}
+    <div class="position-relative mt-2" style="height:0.7rem;background:rgba(255,255,255,0.08);border-radius:0.35rem;">
+      <div class="bg-{{focusTone .Status}}" style="height:100%;width:{{levelPct .Level}}%;border-radius:0.35rem;"></div>
+      <div style="position:absolute;top:-0.2rem;bottom:-0.2rem;left:{{levelPct $overall}}%;width:2px;background:#fff;"></div>
+    </div>
+    {{end}}
+    <div class="small text-body-secondary mt-1">{{.Advice}}</div>
+  </summary>
+  {{if .Lifts}}
+  <div class="table-responsive px-3 pb-2">
+    <table class="table table-sm small mb-0 align-middle">
+      <thead><tr>
+        <th>Exercise</th><th class="text-end">Your e1RM</th><th class="text-end">Level</th>
+        <th class="text-end">Expected at your level</th>
+        <th class="text-end text-body-secondary">Beg.</th><th class="text-end text-body-secondary">Nov.</th>
+        <th class="text-end text-body-secondary">Int.</th><th class="text-end text-body-secondary">Adv.</th>
+        <th class="text-end text-body-secondary">Elite</th>
+      </tr></thead>
+      <tbody>
+      {{range .Lifts}}
+      <tr>
+        <td>{{.Name}}<div class="text-body-secondary" style="font-size:0.75em;">vs. {{.Standard}}{{if .HighReps}} · from sets above 12 reps, rough{{end}}</div></td>
+        <td class="text-end">{{f1 .E1RM}} kg</td>
+        <td class="text-end">{{f1 .Level}}</td>
+        <td class="text-end {{if lt .E1RM .Expected}}text-danger-emphasis{{else}}text-success-emphasis{{end}}">{{f1 .Expected}} kg</td>
+        {{range .Thresholds}}<td class="text-end text-body-secondary">{{printf "%.0f" .}}</td>{{end}}
+      </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+</details>
+{{end}}
+
+{{with .Unmapped}}
+<p class="small text-body-secondary mt-3">
+  Without a strength standard (count towards sets only): {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}.
+</p>
+{{end}}
+{{end}}
+
+<h5 class="mt-4">How to read it</h5>
+<ul class="small text-body-secondary">
+  <li><strong>Focus</strong>: half a level or more behind your overall level; <strong>watch</strong>: a quarter level or more.
+    Smaller gaps are within the noise: machine and cable weights differ between gyms.</li>
+  <li>Below 10 hard sets a week, more volume is the first lever{{refs (list 23)}}. A lagging group that already gets them
+    should come first in the session, while you're fresh{{refs (list 40)}}.</li>
+  <li>The standards come from self-reported lifts of Strength Level users, who lift more than the general population.
+    The page uses them only to compare your muscle groups with each other.</li>
+  <li>Estimated 1RM: Epley from sets of up to 12 reps; an exercise with only higher-rep sets (up to 20) is marked rough.</li>
+</ul>
+{{end}}

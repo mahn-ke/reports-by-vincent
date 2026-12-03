@@ -11,7 +11,7 @@ type Reference struct {
 	Citation string `json:"citation"`
 }
 
-// References are the papers the rules are derived from.
+// References are the papers the rules are derived from, and the data the focus page uses.
 var References = []Reference{
 	{1, "Helms ER, Aragon AA, Fitschen PJ. Evidence-based recommendations for natural bodybuilding contest preparation: nutrition and supplementation. J Int Soc Sports Nutr 2014;11:20."},
 	{2, "Garthe I et al. Effect of two different weight-loss rates on body composition and strength and power-related performance in elite athletes. Int J Sport Nutr Exerc Metab 2011;21(2):97–104."},
@@ -52,6 +52,8 @@ var References = []Reference{
 	{37, "Whittaker J, Wu K. Low-fat diets and testosterone in men: systematic review and meta-analysis of intervention studies. J Steroid Biochem Mol Biol 2021;210:105878."},
 	{38, "Plotkin D, Coleman M, Van Every D, et al. Progressive overload without progressing load? The effects of load or repetition progression on muscular adaptations. PeerJ 2022;10:e14142."},
 	{39, "Henselmans M, Bjørnsen T, Hedderman R, Vårvik FT. The effect of carbohydrate intake on strength and resistance training performance: a systematic review. Nutrients 2022;14(4):856."},
+	{40, "Simão R, de Salles BF, Figueiredo T, Dias I, Willardson JM. Exercise order in resistance training. Sports Med 2012;42(3):251–265."},
+	{41, "Strength Level. Strength standards by bodyweight (crowd-sourced from users' logged lifts). https://strengthlevel.com/strength-standards, accessed 2026-12-04."},
 }
 
 var superDigits = []rune("⁰¹²³⁴⁵⁶⁷⁸⁹")

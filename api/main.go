@@ -80,6 +80,8 @@ func main() {
 		r.Get("/checkpoints", h.ListCheckpoints)
 		r.Post("/checkpoints", h.CreateCheckpoints)
 		r.Delete("/checkpoints", h.DeleteCheckpoints)
+		r.Get("/settings", h.ListSettings)
+		r.Post("/settings", h.PutSettings)
 	})
 
 	// OIDC-protected, admin-only routes for external clients (exposed via nginx at /api/). Skipped if OIDC_ISSUER is not configured.

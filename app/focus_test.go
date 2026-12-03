@@ -1,0 +1,229 @@
+package main
+
+import (
+	"math"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func near(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
+
+func TestThresholdsAtInterpolatesAndClamps(t *testing.T) {
+	rows := [][6]float64{{60, 10, 20, 30, 40, 50}, {80, 20, 40, 60, 80, 100}}
+	if got := thresholdsAt(rows, 70); !near(got[0], 15) || !near(got[4], 75) {
+		t.Errorf("halfway between rows: got %v", got)
+	}
+	if got := thresholdsAt(rows, 40); !near(got[2], 30) {
+		t.Errorf("below the table: want the first row, got %v", got)
+	}
+	if got := thresholdsAt(rows, 150); !near(got[2], 60) {
+		t.Errorf("above the table: want the last row, got %v", got)
+	}
+}
+
+func TestLevelOfAndBack(t *testing.T) {
+	th := []float64{50, 70, 100, 130, 160}
+	for _, c := range []struct{ kg, level float64 }{
+		{25, 0.5}, {50, 1}, {60, 1.5}, {100, 3}, {115, 3.5}, {160, 5}, {175, 5.5},
+	} {
+		if got := levelOf(c.kg, th); !near(got, c.level) {
+			t.Errorf("levelOf(%v) = %v, want %v", c.kg, got, c.level)
+		}
+		if got := weightAtLevel(c.level, th); !near(got, c.kg) {
+			t.Errorf("weightAtLevel(%v) = %v, want %v", c.level, got, c.kg)
+		}
+	}
+	if got := levelOf(500, th); got != 5.5 {
+		t.Errorf("far above Elite is capped at 5.5, got %v", got)
+	}
+}
+
+var focusNow = time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+
+func focusExercises() []WorkoutExercise {
+	return []WorkoutExercise{
+		{ID: 73, Name: "Bench press", Muscles: []string{"Chest"}},
+		{ID: 355, Name: "Lat pulldown", Muscles: []string{"Lats"}},
+		{ID: 371, Name: "Leg press", Muscles: []string{"Hamstrings", "Calves", "Glutes", "Quads"}}, // as wger tags it
+		{ID: 94, Name: "SZ curl", Muscles: []string{"Biceps"}},
+		{ID: 1452, Name: "High-incline smith press", Muscles: []string{"Chest"}},
+	}
+}
+
+func focusBody() []BodyMeasurement {
+	return []BodyMeasurement{
+		{MeasuredAt: focusNow.AddDate(0, 0, -40), Weight: 95}, // before the window of the median
+		{MeasuredAt: focusNow.AddDate(0, 0, -3), Weight: 79},
+		{MeasuredAt: focusNow.AddDate(0, 0, -2), Weight: 80},
+		{MeasuredAt: focusNow.AddDate(0, 0, -1), Weight: 81},
+	}
+}
+
+// At 80 kg (male): bench Intermediate is 98, lat pulldown 85, EZ curl 46, sled leg press Novice 162 and
+// Intermediate 230. Single reps, so the e1RM is the weight.
+func balancedButLegs(legSets int) []WorkoutLogEntry {
+	b := &logBuilder{}
+	b.add("2026-12-01", 73, 98, 1).add("2026-12-01", 355, 85, 1).add("2026-12-01", 94, 46, 1)
+	for i := 0; i < legSets; i++ {
+		b.add("2026-11-20", 371, 162, 1)
+	}
+	b.add("2026-12-02", 1452, 40, 6)
+	return b.entries
+}
+
+func groupNamed(t *testing.T, r FocusReport, name string) FocusGroup {
+	t.Helper()
+	for _, g := range r.Groups {
+		if g.Name == name {
+			return g
+		}
+	}
+	t.Fatalf("no group %q in %+v", name, r.Groups)
+	return FocusGroup{}
+}
+
+func TestFocusFindsTheLaggingGroup(t *testing.T) {
+	r := computeFocus(focusNow, "male", focusBody(), balancedButLegs(4), focusExercises())
+	if r.Problem != "" {
+		t.Fatal(r.Problem)
+	}
+	if r.BodyweightKg != 80 {
+		t.Errorf("bodyweight: want the median of the last two weeks, 80, got %v", r.BodyweightKg)
+	}
+	if !near(r.Overall, 3) {
+		t.Errorf("overall level: want 3 (median of 3, 3, 3, 2, 2), got %v", r.Overall)
+	}
+	// The leg press scores its prime movers only; its other wger tags count its sets
+	if r.Groups[0].Name != "Glutes" || r.Groups[1].Name != "Quads" || r.Groups[1].Status != "focus" ||
+		r.Groups[2].Status == "focus" {
+		t.Fatalf("Glutes and Quads (by name on a tie) should be the only focus groups, got %+v", r.Groups[:3])
+	}
+	for _, name := range []string{"Calves", "Hamstrings"} {
+		if g := groupNamed(t, r, name); g.HasLevel || g.Status != "unscored" || g.SetsPerWeek != 1 {
+			t.Errorf("%s: want its leg press sets counted but no level, got %+v", name, g)
+		}
+	}
+	quads := r.Groups[1]
+	if !near(quads.Lag, 1) || quads.SetsPerWeek != 1 {
+		t.Errorf("Quads: want a lag of 1 level on 1 set a week, got %+v", quads)
+	}
+	if !strings.Contains(quads.Advice, "10+ hard sets") {
+		t.Errorf("few sets: the advice is more volume, got %q", quads.Advice)
+	}
+	if lp := quads.Lifts[0]; lp.Expected != 230 {
+		t.Errorf("leg press expected at Intermediate: want 230, got %v", lp.Expected)
+	}
+	if s := groupNamed(t, r, "Chest").Status; s != "balanced" {
+		t.Errorf("Chest is at the overall level, got %s", s)
+	}
+	if len(r.Unmapped) != 1 || r.Unmapped[0] != "High-incline smith press" {
+		t.Errorf("the smith press has no standard, got %v", r.Unmapped)
+	}
+}
+
+func TestFocusWithEnoughVolumeAdvisesOrder(t *testing.T) {
+	r := computeFocus(focusNow, "male", focusBody(), balancedButLegs(40), focusExercises())
+	quads := groupNamed(t, r, "Quads")
+	if quads.SetsPerWeek != 10 || !strings.Contains(quads.Advice, "first in the session") {
+		t.Errorf("10 sets a week: the advice is exercise order, got %+v", quads)
+	}
+}
+
+func TestFocusUsesTheLevelsOfTheSex(t *testing.T) {
+	r := computeFocus(focusNow, "female", focusBody(), balancedButLegs(4), focusExercises())
+	if r.Problem != "" {
+		t.Fatal(r.Problem)
+	}
+	// Female standards are lower, so the same lifts rank higher
+	if r.Overall <= 3 {
+		t.Errorf("female standards: want a level above 3 for the same lifts, got %v", r.Overall)
+	}
+}
+
+func TestFocusIgnoresOldSetsAndPrefersSetsUpTo12Reps(t *testing.T) {
+	b := &logBuilder{}
+	b.entries = balancedButLegs(4)
+	b.add("2026-09-01", 371, 300, 1) // older than 8 weeks
+	b.add("2026-12-01", 94, 40, 20)  // 20 reps: e1RM 66.7, ignored next to the single at 46
+	r := computeFocus(focusNow, "male", focusBody(), b.entries, focusExercises())
+	if lp := groupNamed(t, r, "Quads").Lifts[0]; lp.E1RM != 162 {
+		t.Errorf("leg press: the old 300 must not count, got %v", lp.E1RM)
+	}
+	if curl := groupNamed(t, r, "Biceps").Lifts[0]; curl.E1RM != 46 || curl.HighReps {
+		t.Errorf("curl: want the single at 46, got %+v", curl)
+	}
+
+	// Without low-rep sets the high-rep estimate is used and marked
+	b = &logBuilder{}
+	b.entries = balancedButLegs(4)
+	for i := range b.entries {
+		if b.entries[i].ExerciseID == 94 {
+			b.entries[i] = WorkoutLogEntry{Date: "2026-12-01", ExerciseID: 94, Weight: 30, Repetitions: 16}
+		}
+	}
+	r = computeFocus(focusNow, "male", focusBody(), b.entries, focusExercises())
+	if curl := groupNamed(t, r, "Biceps").Lifts[0]; !curl.HighReps || curl.E1RM != 45 {
+		t.Errorf("curl from 30 × 16: want a rough e1RM of 45, got %+v", curl)
+	}
+}
+
+func TestFocusExplainsWhatIsMissing(t *testing.T) {
+	if r := computeFocus(focusNow, "", focusBody(), balancedButLegs(4), focusExercises()); !strings.Contains(r.Problem, "settings page") {
+		t.Errorf("without sex: got %q", r.Problem)
+	}
+	if r := computeFocus(focusNow, "male", nil, balancedButLegs(4), focusExercises()); !strings.Contains(r.Problem, "weigh-in") {
+		t.Errorf("without bodyweight: got %q", r.Problem)
+	}
+	few := (&logBuilder{}).add("2026-12-01", 73, 98, 1).add("2026-12-01", 355, 85, 1).entries
+	if r := computeFocus(focusNow, "male", focusBody(), few, focusExercises()); !strings.Contains(r.Problem, "Too few") {
+		t.Errorf("two groups: got %q", r.Problem)
+	}
+}
+
+func TestFocusStandardsAreComplete(t *testing.T) {
+	for id, slug := range focusExerciseStandards {
+		s, ok := strengthStandards[slug]
+		if !ok {
+			t.Errorf("exercise %d maps to unknown standard %q", id, slug)
+			continue
+		}
+		for _, rows := range [][][6]float64{s.Male, s.Female} {
+			if len(rows) < 2 {
+				t.Errorf("%s: table too short", slug)
+			}
+			for i, r := range rows {
+				if i > 0 && r[0] <= rows[i-1][0] {
+					t.Errorf("%s: bodyweights not ascending at %v", slug, r[0])
+				}
+				for j := 2; j < 6; j++ {
+					if r[j] < r[j-1] {
+						t.Errorf("%s: levels not ascending at %v kg", slug, r[0])
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestFocusPageRenders(t *testing.T) {
+	for _, r := range []FocusReport{
+		computeFocus(focusNow, "male", focusBody(), balancedButLegs(4), focusExercises()),
+		computeFocus(focusNow, "", nil, nil, nil),
+	} {
+		rec := httptest.NewRecorder()
+		renderTemplate(rec, "focus", r)
+		body := rec.Body.String()
+		if rec.Code != 200 || !strings.Contains(body, "How to read it") {
+			t.Fatalf("page did not render (status %d): %s", rec.Code, body)
+		}
+		if r.Problem == "" && (!strings.Contains(body, "Quads") || !strings.Contains(body, `href="/help/references#ref-41"`) ||
+			!strings.Contains(body, "230.0 kg")) {
+			t.Errorf("focus card, reference link or expected leg press missing:\n%s", body)
+		}
+		if r.Problem != "" && !strings.Contains(body, `href="/settings"`) {
+			t.Errorf("the problem is not shown:\n%s", body)
+		}
+	}
+}

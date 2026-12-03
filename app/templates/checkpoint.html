@@ -21,7 +21,7 @@
     {{range .Indicators}}
     <li class="py-1 border-bottom d-flex flex-wrap gap-2 align-items-baseline">
       <span class="badge text-bg-{{.Tone}}" style="min-width:2.2em">{{if eq .Tone "success"}}▲{{else if eq .Tone "danger"}}▼{{else}}={{end}}</span>
-      <span class="me-auto">{{.Label}}: <b>{{.Then}}</b> → now <b>{{.Now}}</b> <span class="text-{{.Tone}}">({{.Delta}})</span></span>
+      <span class="me-auto">{{.Label}}: <b>{{.Then}}</b> → now <b>{{.Now}}</b> <span class="text-{{.Tone}}-emphasis">({{.Delta}})</span></span>
       {{with .Note}}<small class="text-body-secondary">{{.}}</small>{{end}}
     </li>
     {{end}}
@@ -49,7 +49,7 @@
   <div class="col-md-6"><div class="card h-100"><div class="card-body">
     <h6>Sets per muscle group per week</h6>
     <table class="table table-sm mb-0">
-      {{range .Muscles}}<tr><td>{{.Group}}</td><td class="text-end">{{f1 .Then}} → <span class="text-{{.Tone}}">{{f1 .Now}}</span></td></tr>{{end}}
+      {{range .Muscles}}<tr><td>{{.Group}}</td><td class="text-end">{{f1 .Then}} → <span class="text-{{.Tone}}-emphasis">{{f1 .Now}}</span></td></tr>{{end}}
     </table>
   </div></div></div>
 </div>

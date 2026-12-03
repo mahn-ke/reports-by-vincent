@@ -11,6 +11,7 @@ import (
 	"html/template"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -117,6 +118,10 @@ var funcMap = template.FuncMap{
 	"pct":       func(f float64) string { return fmt.Sprintf("%.0f %%", f*100) },
 	"f1":        func(f float64) string { return fmt.Sprintf("%.1f", f) },
 	"f2":        func(f float64) string { return fmt.Sprintf("%.2f", f) },
+	"levelName": LevelName,
+	"list":      func(n ...int) []int { return n },
+	"levelPct":  func(l float64) string { return fmt.Sprintf("%.1f", math.Max(0, math.Min(l, 5))/5*100) },
+	"focusTone": func(status string) string { return focusTones[status] },
 	"signed":    func(f float64) string { return fmt.Sprintf("%+.2f", f) },
 	"deref": func(p *float64) float64 {
 		if p == nil {
@@ -901,6 +906,7 @@ func main() {
 
 	r.Group(func(r chi.Router) {
 		r.Use(app.requireAuth)
+		r.Use(app.loadProfile)
 		r.Get("/", app.handleDashboard)
 		r.Get("/nutrition", app.handleNutrition)
 		r.Post("/nutrition/resync", app.handleMFPResync)
@@ -933,6 +939,9 @@ func main() {
 			r.Post("/insights/run", app.handleInsightsRun)
 			r.Post("/insights/phase", app.handleInsightsPhase)
 			r.Get("/insights/{id}", app.handleInsights)
+			r.Get("/focus", app.handleFocus)
+			r.Get("/settings", app.handleSettings)
+			r.Post("/settings", app.handleSettingsSave)
 			r.Get("/checkpoints", app.handleCheckpoints)
 			r.Post("/checkpoints/regenerate", app.handleCheckpointsRegenerate)
 			r.Get("/checkpoints/{week}", app.handleCheckpoint)

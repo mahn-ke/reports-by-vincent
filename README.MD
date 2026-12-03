@@ -60,6 +60,25 @@ Each exercise counts towards each of its primary muscles in wger, or its categor
 
 Each calendar day shows one chip per muscle group hit: ▲ overloaded, = identical, ▼ less, or ○ first time. First-time groups don't count towards the day's colour. Clicking a day opens a breakdown styled after the app's progressive overload card. For each exercise it shows "Last time: … = volume", the session as the matching app option (More repetitions, Heavier weight, One more set, As before, or Below target), and a set-by-set table of previous set, that day's set and the difference.
 
+## Focus (which muscle groups lag)
+
+`/focus` ranks muscle groups by how far they lag behind the rest of your training. Each exercise's best estimated
+1RM of the last 8 weeks (Epley; sets of up to 12 reps, else up to 20 marked as rough) is placed on Strength Level's
+crowd-sourced standards for your bodyweight and sex (set on `/settings`): 1 Beginner, 2 Novice, 3 Intermediate, 4 Advanced,
+5 Elite, linear in between. A standard scores only the prime movers of its lift (`focusStandardGroups` in
+`app/focus.go`: the leg press counts for quads and glutes, not for the hamstrings and calves wger also tags). A
+group's level is the median of its lifts, the overall level the median of the groups. A group half a level or more
+below the overall level is a focus, a quarter level a watch. Each lift also shows the weight it would have at your
+overall level ("if you bench X you should leg press Y").
+
+Weekly sets per group (last 4 weeks, by wger's tags as in the calendar) decide the advice: below 10 sets a week more
+volume (Schoenfeld 2017), otherwise train the group first in the session (Simão 2012).
+
+The standards are in `app/focus_standards.go`, copied from the "By Bodyweight" tables at
+`https://strengthlevel.com/strength-standards/<slug>/kg` (2026-12-04). `focusExerciseStandards` maps wger exercise ids
+to them; exercises without a fitting standard (high-incline smith press, cable press-arounds, ...) only count towards
+sets and are listed as unscored.
+
 ## MyFitnessPal nutrition
 
 The `jobs` service pulls calories, carbs, fat and protein per day from MyFitnessPal's nutrition reports (last 90 days)
@@ -147,8 +166,9 @@ Submitting it runs the recommendation engine (`app/recommend`, pure Go, table-te
 trend (e1RM index from wger sets), waist, and BIA body fat (tie-breaker only). From these it suggests at most two changes,
 one per lever, across data, recovery, phase (deficit → diet break → maintenance), energy, macros and training. An
 accepted change ("I did this") holds its lever for 14 days. Accepting a phase suggestion records the phase in `phases`.
-The full catalogue is at `/help/recommendations`, the papers at `/help/references`. `PROFILE_SEX` (`male`/`female`)
-enables body-fat-based target rates; unset means a flat ~0.5 %/week.
+The full catalogue is at `/help/recommendations`, the papers at `/help/references`. Your sex (`male`/`female`,
+set on `/settings`, else the `PROFILE_SEX` environment variable) enables body-fat-based target rates; unset means a flat
+~0.5 %/week. `/settings` also shows the bodyweight the focus page uses.
 
 Tests: `go test ./...` in `app`, `api` and `jobs`; the Garmin sidecar has `python -m unittest garmin/test_main.py`
 (needs Flask).

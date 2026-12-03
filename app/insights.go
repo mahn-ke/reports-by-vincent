@@ -9,7 +9,6 @@ import (
 	"math"
 	"net/http"
 	"net/url"
-	"os"
 	"sort"
 	"strconv"
 	"time"
@@ -82,7 +81,7 @@ func intOr0(p *int) int {
 
 func engineConfig() recommend.Config {
 	cfg := recommend.DefaultConfig()
-	cfg.Sex = os.Getenv("PROFILE_SEX")
+	cfg.Sex = profileSex()
 	return cfg
 }
 
