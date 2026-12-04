@@ -106,3 +106,26 @@ func TestAdaptiveTDEE(t *testing.T) {
 		t.Error("TDEE must be invalid with 50 % logging")
 	}
 }
+
+func TestStrengthIgnoresHolds(t *testing.T) {
+	cfg := DefaultConfig()
+	today := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	in := Input{Now: today}
+	for i := 0; i < 6; i++ { // a 5 s hold on enough days to qualify, were it an e1RM
+		d := today.AddDate(0, 0, -7*i).Format("2006-01-02")
+		in.Sets = append(in.Sets, SetEntry{Date: d, ExerciseID: 458, WeightKg: 90, Reps: 5, Timed: true})
+	}
+	m := Metrics{}
+	computeStrength(&m, in, cfg, time.UTC, today)
+	if m.StrengthExercises != 0 {
+		t.Errorf("holds must not count as strength exercises, got %d", m.StrengthExercises)
+	}
+	for i := range in.Sets {
+		in.Sets[i].Timed = false
+	}
+	m = Metrics{}
+	computeStrength(&m, in, cfg, time.UTC, today)
+	if m.StrengthExercises != 1 {
+		t.Fatalf("control: the same sets as repetitions must count, got %d", m.StrengthExercises)
+	}
+}

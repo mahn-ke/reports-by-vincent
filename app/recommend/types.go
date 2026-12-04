@@ -38,7 +38,8 @@ type SetEntry struct {
 	Date       string   `json:"date"`
 	ExerciseID int      `json:"exercise_id"`
 	WeightKg   float64  `json:"weight_kg"`
-	Reps       int      `json:"reps"`
+	Reps       int      `json:"reps"` // seconds for Timed sets
+	Timed      bool     `json:"timed,omitempty"`
 	Muscles    []string `json:"muscles"`
 }
 

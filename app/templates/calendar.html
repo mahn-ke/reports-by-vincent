@@ -225,18 +225,19 @@ const numFmt = v => Number(v).toLocaleString(undefined, { maximumFractionDigits:
 const hasWeight = s => s.w !== null && s.w !== undefined && s.w !== 0;
 const setVol = s => hasWeight(s) ? s.w * s.r : s.r;
 // formatOverloadSets: "6 / 6 / 6 / 5 × 22.5 kg", or "8 × 20 kg, 6 × 22.5 kg" with different weights
-function formatOverloadSets(sets, unit) {
+// ru is the suffix of the repetitions: ' s' for holds (timed sets), '' for repetitions
+function formatOverloadSets(sets, unit, ru = '') {
   const weights = new Set(sets.map(s => hasWeight(s) ? s.w : null));
   if (weights.size === 1) {
-    const reps = sets.map(s => numFmt(s.r)).join(' / ');
+    const reps = sets.map(s => numFmt(s.r) + ru).join(' / ');
     const w = [...weights][0];
     return w === null ? reps : `${reps} × ${numFmt(w)} ${unit}`;
   }
-  return sets.map(s => hasWeight(s) ? `${numFmt(s.r)} × ${numFmt(s.w)} ${unit}` : numFmt(s.r)).join(', ');
+  return sets.map(s => hasWeight(s) ? `${numFmt(s.r)}${ru} × ${numFmt(s.w)} ${unit}` : numFmt(s.r) + ru).join(', ');
 }
 // formatVolumeCalculation: "3 × (6 × 22.5 kg) + 6 × 17.5 kg", runs of identical sets grouped
-function formatVolumeCalculation(sets, unit) {
-  const text = s => hasWeight(s) ? `${numFmt(s.r)} × ${numFmt(s.w)} ${unit}` : numFmt(s.r);
+function formatVolumeCalculation(sets, unit, ru = '') {
+  const text = s => hasWeight(s) ? `${numFmt(s.r)}${ru} × ${numFmt(s.w)} ${unit}` : numFmt(s.r) + ru;
   const parts = [];
   for (let i = 0; i < sets.length;) {
     let n = 1;
@@ -246,9 +247,10 @@ function formatVolumeCalculation(sets, unit) {
   }
   return parts.join(' + ');
 }
-// formatVolume: "510 kg", without unit for bodyweight sets
-function formatVolume(sets, unit) {
+// formatVolume: "510 kg", without unit for bodyweight sets; holds in kg·s or s
+function formatVolume(sets, unit, timed = false) {
   const v = numFmt(sets.reduce((sum, s) => sum + setVol(s), 0));
+  if (timed) return `${v} ${sets.some(hasWeight) ? 'kg·s' : 's'}`;
   return sets.some(hasWeight) ? `${v} ${unit}` : v;
 }
 // The weight most sets were done with, the heavier one on a tie (the app's workingWeight)
@@ -263,7 +265,9 @@ function workingWeight(sets) {
 // with each set's volume and the difference, and the totals the comparison uses.
 function setsTable(prev, cur, x, date, shortDate) {
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-  const setText = s => hasWeight(s) ? `${numFmt(s.r)} × ${numFmt(s.w)} kg` : `${numFmt(s.r)} reps`;
+  const setText = s => x.timed
+    ? (hasWeight(s) ? `${numFmt(s.r)} s × ${numFmt(s.w)} kg` : `${numFmt(s.r)} s`)
+    : (hasWeight(s) ? `${numFmt(s.r)} × ${numFmt(s.w)} kg` : `${numFmt(s.r)} reps`);
   const cell = s => {
     const td = el('td');
     if (!s) { td.textContent = '—'; return td; }
@@ -308,18 +312,20 @@ function achievedOption(x) {
   if (x.status === 'down') return 'Below target';
   if (x.status === 'same') return 'As before';
   const wp = workingWeight(prev), wc = workingWeight(cur);
-  if (wp !== null && wc !== null && wc > wp + 0.005) return 'Heavier weight';
+  if (wp !== null && wc !== null && wc > wp + 0.005) return x.timed ? 'Heavier (bodyweight or added weight)' : 'Heavier weight';
   const extra = cur.length - prev.length;
   if (extra === 1) return 'One more set';
   if (extra > 1) return `${extra} more sets`;
-  return 'More repetitions';
+  return x.timed ? 'Longer hold' : 'More repetitions';
 }
 function signed(d) {
   const r = Math.round(d * 100) / 100;
   return `${r > 0 ? '+' : r < 0 ? '−' : '±'}${Math.abs(r).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 }
+// unit: kg, reps, or for holds kg·s and s
+const unitLabel = unit => unit === 'reps' || unit === 's' || unit === 'kg·s' ? unit : 'kg';
 function fmtDiff(d, unit) {
-  return `${signed(d)} ${unit === 'reps' ? 'reps' : 'kg'}`;
+  return `${signed(d)} ${unitLabel(unit)}`;
 }
 function fmtPct(cur, base) {
   if (!base) return '';
@@ -328,7 +334,7 @@ function fmtPct(cur, base) {
 }
 function fmtVol(v, unit) {
   const n = Number.isInteger(v) ? v.toLocaleString() : v.toLocaleString(undefined, { maximumFractionDigits: 2 });
-  return `${n} ${unit === 'reps' ? 'reps' : 'kg'}`;
+  return `${n} ${unitLabel(unit)}`;
 }
 function dayVerdict(day) {
   switch (day.status) {
@@ -469,10 +475,11 @@ function showDetail(day) {
     head.append(title);
 
     const prev = x.previousSets, cur = x.currentSets || [];
+    const ru = x.timed ? ' s' : '';
     const sub = el('div', 'ovl-sub');
     if (prev) {
       // "Last time: {calculation} = {volume}"
-      sub.append(`Last time: ${formatVolumeCalculation(prev, unit)} = ${formatVolume(prev, unit)} `);
+      sub.append(`Last time: ${formatVolumeCalculation(prev, unit, ru)} = ${formatVolume(prev, unit, x.timed)} `);
       sub.append(el('span', 'ovl-when', `(${shortDate(x.prevDate)}, first ${x.baselineSets}` +
         (x.plannedSets ? ` of ${x.plannedSets} planned` : '') + ` set${x.baselineSets === 1 ? '' : 's'})`));
     } else {
@@ -489,7 +496,7 @@ function showDetail(day) {
     }
     option.append(diff);
     // "{sets} · Volume {volume}"
-    option.append(el('span', 'ovl-sets', `${formatOverloadSets(cur, unit)} · Volume ${formatVolume(cur, unit)}`));
+    option.append(el('span', 'ovl-sets', `${formatOverloadSets(cur, unit, ru)} · Volume ${formatVolume(cur, unit, x.timed)}`));
     card.append(head, option, setsTable(prev, cur, x, day.date, shortDate));
     return card;
   }));

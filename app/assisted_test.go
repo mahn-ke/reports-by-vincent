@@ -21,7 +21,7 @@ func TestApplyAssistedUsesTheBodyweightOfThatDay(t *testing.T) {
 		{Date: "2026-11-25", ExerciseID: 194, Weight: 95, Repetitions: 5}, // more assistance than bodyweight
 		{Date: "2026-11-25", ExerciseID: 73, Weight: 60, Repetitions: 5},  // not assisted
 	}
-	got := applyAssisted(entries, body, map[int]bool{194: true})
+	got := applyLoads(entries, body, map[int]bool{194: true})
 	for i, want := range []float64{70, 70, 72, 0, 60} {
 		if got[i].Weight != want {
 			t.Errorf("set %d (%s): want %v kg, got %v", i, got[i].Date, want, got[i].Weight)
@@ -30,7 +30,7 @@ func TestApplyAssistedUsesTheBodyweightOfThatDay(t *testing.T) {
 	if entries[0].Weight != 20 {
 		t.Errorf("the input must not change, got %v", entries[0].Weight)
 	}
-	if got := applyAssisted(entries[:1], nil, map[int]bool{194: true}); got[0].Weight != 0 {
+	if got := applyLoads(entries[:1], nil, map[int]bool{194: true}); got[0].Weight != 0 {
 		t.Errorf("without weigh-ins the load is unknown and counts by reps (0), got %v", got[0].Weight)
 	}
 }
@@ -70,5 +70,20 @@ func TestWorkoutEntriesConvertsAssistedSets(t *testing.T) {
 	got := (&App{apiURL: api.URL}).workoutEntries(t.Context(), nil)
 	if len(got) != 1 || got[0].Weight != 70 {
 		t.Errorf("20 kg assistance at 90 kg: want 70 kg, got %+v", got)
+	}
+}
+
+func TestApplyLoadsAddsBodyweightToBodyweightSets(t *testing.T) {
+	body := []BodyMeasurement{weighIn("2026-11-01T07:00", 88), weighIn("2026-12-01T07:00", 92)}
+	entries := []WorkoutLogEntry{
+		{Date: "2026-11-15", ExerciseID: 458, Weight: 0, Repetitions: 60, Timed: true, Bodyweight: true},
+		{Date: "2026-12-02", ExerciseID: 458, Weight: 5, Repetitions: 60, Timed: true, Bodyweight: true},
+	}
+	got := applyLoads(entries, body, nil)
+	if got[0].Weight != 88 || got[1].Weight != 97 {
+		t.Errorf("plank: want 88 kg (bodyweight that day) and 97 kg (92 + 5 added), got %v and %v", got[0].Weight, got[1].Weight)
+	}
+	if got := applyLoads(entries[1:], nil, nil); got[0].Weight != 5 {
+		t.Errorf("without weigh-ins the added weight stays, got %v", got[0].Weight)
 	}
 }

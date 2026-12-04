@@ -24,7 +24,9 @@ type WorkoutLogEntry struct {
 	ExerciseID  int        `json:"exercise_id"`
 	Date        string     `json:"date"`
 	Weight      float64    `json:"weight"`
-	Repetitions int        `json:"repetitions"`
+	Repetitions int        `json:"repetitions"` // seconds for timed sets
+	Timed       bool       `json:"timed"`
+	Bodyweight  bool       `json:"bodyweight"` // Weight is added on top of bodyweight
 }
 
 type WorkoutLogEntryInput struct {
@@ -35,6 +37,8 @@ type WorkoutLogEntryInput struct {
 	Date        string     `json:"date"`
 	Weight      float64    `json:"weight"`
 	Repetitions int        `json:"repetitions"`
+	Timed       bool       `json:"timed"`
+	Bodyweight  bool       `json:"bodyweight"`
 }
 
 type WorkoutSession struct {
@@ -100,7 +104,7 @@ func (h *Handler) UpsertWorkoutExercises(w http.ResponseWriter, r *http.Request)
 
 func (h *Handler) ListWorkoutLogEntries(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.db.Query(r.Context(),
-		`SELECT id, wger_id, session_id, logged_at, exercise_id, date, weight, repetitions
+		`SELECT id, wger_id, session_id, logged_at, exercise_id, date, weight, repetitions, timed, bodyweight
 		 FROM workout_log_entries ORDER BY date ASC, logged_at ASC NULLS LAST, id ASC`)
 	if err != nil {
 		http.Error(w, "query failed", http.StatusInternalServerError)
@@ -112,7 +116,7 @@ func (h *Handler) ListWorkoutLogEntries(w http.ResponseWriter, r *http.Request) 
 	for rows.Next() {
 		var e WorkoutLogEntry
 		var date time.Time
-		if err := rows.Scan(&e.ID, &e.WgerID, &e.SessionID, &e.LoggedAt, &e.ExerciseID, &date, &e.Weight, &e.Repetitions); err != nil {
+		if err := rows.Scan(&e.ID, &e.WgerID, &e.SessionID, &e.LoggedAt, &e.ExerciseID, &date, &e.Weight, &e.Repetitions, &e.Timed, &e.Bodyweight); err != nil {
 			http.Error(w, "scan failed", http.StatusInternalServerError)
 			return
 		}
@@ -141,12 +145,13 @@ func (h *Handler) UpsertWorkoutLogEntries(w http.ResponseWriter, r *http.Request
 	for _, e := range entries {
 		ids = append(ids, e.WgerID)
 		if _, err := tx.Exec(r.Context(),
-			`INSERT INTO workout_log_entries (wger_id, session_id, logged_at, exercise_id, date, weight, repetitions)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7)
+			`INSERT INTO workout_log_entries (wger_id, session_id, logged_at, exercise_id, date, weight, repetitions, timed, bodyweight)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 			 ON CONFLICT (wger_id) DO UPDATE SET session_id = EXCLUDED.session_id, logged_at = EXCLUDED.logged_at,
 			   exercise_id = EXCLUDED.exercise_id, date = EXCLUDED.date,
-			   weight = EXCLUDED.weight, repetitions = EXCLUDED.repetitions`,
-			e.WgerID, e.SessionID, e.LoggedAt, e.ExerciseID, e.Date, e.Weight, e.Repetitions); err != nil {
+			   weight = EXCLUDED.weight, repetitions = EXCLUDED.repetitions,
+			   timed = EXCLUDED.timed, bodyweight = EXCLUDED.bodyweight`,
+			e.WgerID, e.SessionID, e.LoggedAt, e.ExerciseID, e.Date, e.Weight, e.Repetitions, e.Timed, e.Bodyweight); err != nil {
 			http.Error(w, "upsert failed", http.StatusInternalServerError)
 			return
 		}

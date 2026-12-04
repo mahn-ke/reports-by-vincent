@@ -82,3 +82,15 @@ func TestProgressVerdict(t *testing.T) {
 		t.Errorf("no data should be invalid: %+v", v)
 	}
 }
+
+func TestHoldsCountAsSetsButNotAsLoadOrStrength(t *testing.T) {
+	ex := []WorkoutExercise{{ID: 1, Name: "Bench", Muscles: []string{"Chest"}}, {ID: 458, Name: "Plank", Muscles: []string{"Abs"}}}
+	entries := []WorkoutLogEntry{
+		{ExerciseID: 1, Date: "2026-11-02", Weight: 80, Repetitions: 8},
+		{ExerciseID: 458, Date: "2026-11-02", Weight: 90, Repetitions: 5, Timed: true}, // 5 s at 90 kg: no e1RM
+	}
+	weeks := buildProgress(nil, entries, ex)
+	if weeks[0].Sets != 2 || weeks[0].VolumeLoad != 80*8 {
+		t.Errorf("want 2 sets and the bench's 640 kg only, got %+v", weeks[0])
+	}
+}

@@ -249,7 +249,7 @@ func TestFocusScoresAssistedDipsOnTheWorkingLoad(t *testing.T) {
 	ex := append(focusExercises(), WorkoutExercise{ID: 194, Name: "Dips", Muscles: []string{"Triceps", "Chest"}})
 	b := &logBuilder{}
 	b.entries = balancedButLegs(4)
-	// Entries come converted by applyAssisted: 80 kg bodyweight − 0 assistance = 80 kg, 20 reps
+	// Entries come converted by applyLoads: 80 kg bodyweight − 0 assistance = 80 kg, 20 reps
 	b.add("2026-12-01", 194, 80, 12)
 	r := computeFocus(focusNow, "male", focusBody(), b.entries, ex, map[int]bool{194: true})
 	dips := groupNamed(t, r, "Triceps").Lifts[0]

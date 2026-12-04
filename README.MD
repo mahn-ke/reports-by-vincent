@@ -78,6 +78,12 @@ Two-dumbbell exercises are logged as the total of both dumbbells; Strength Level
 them (`focusTwoDumbbells`). Dips and pull-ups have reps standards (max reps at bodyweight); focus turns them into a load
 with Epley, which matches the 1RMs Strength Level states, and compares the whole body moved.
 
+**Units.** The sync keeps wger's units: repetitions, "Until Failure" and "Max Reps" count repetitions; seconds and
+minutes are holds (timed sets, in seconds); lb becomes kg; distance and speed sets are skipped. Holds count as sets but
+get no e1RM and stay out of volume load; the calendar compares them in kg·s (seconds × load). wger's **Body Weight**
+weight unit marks a bodyweight exercise (e.g. the plank): the logged weight is added on top of bodyweight, and reports
+uses bodyweight that day plus it, so the same 60 s plank after a bulk counts as more.
+
 **Assisted exercises** (assisted dip and pull-up machines) are logged with the machine setting, the weight that helps.
 Every page (calendar, body, checkpoints, insights, focus) uses bodyweight that day (latest weigh-in on or before it)
 minus that setting instead: 20 kg of assistance at 90 kg is a set at 70 kg (`app/assisted.go`). Which exercises are

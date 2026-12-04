@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -116,11 +117,69 @@ type oauthToken struct {
 	ExpiresAt    time.Time `json:"expires_at"`
 }
 
+// wger's units (fixtures, the same ids on every instance)
 const (
-	wgerWeightUnitLb = 2
-	wgerRepsUnitReps = 1
-	lbToKg           = 0.45359237
+	wgerWeightUnitLb         = 2
+	wgerWeightUnitBodyweight = 3 // the logged weight is added on top of bodyweight
+	wgerWeightUnitPlates     = 4
+	wgerWeightUnitKmh        = 5
+	wgerWeightUnitMph        = 6
+	wgerRepsUnitSeconds      = 3
+	wgerRepsUnitMinutes      = 4
+	wgerRepsUnitMiles        = 5
+	wgerRepsUnitKilometers   = 6
+	wgerRepsUnitMeters       = 8
+	lbToKg                   = 0.45359237
 )
+
+// logEntry turns a wger log into a set for reports, ok false for sets reports can't use (distance,
+// speed). Repetitions, "Until Failure" and "Max Reps" are counts of repetitions; seconds and minutes
+// become seconds with timed set. Body Weight sets keep the added weight (0 = bodyweight only) and are
+// marked, so reports adds the bodyweight of that day. Plate counts aren't a weight: such sets count by
+// their repetitions.
+func logEntry(l wgerWorkoutLog) (entry map[string]any, ok bool) {
+	reps := parseFloat(l.Repetitions)
+	timed := false
+	if l.RepetitionsUnit != nil {
+		switch *l.RepetitionsUnit {
+		case wgerRepsUnitSeconds:
+			timed = true
+		case wgerRepsUnitMinutes:
+			timed, reps = true, reps*60
+		case wgerRepsUnitMiles, wgerRepsUnitKilometers, wgerRepsUnitMeters:
+			return nil, false
+		}
+	}
+	weight := parseFloat(l.Weight)
+	bodyweight := false
+	if l.WeightUnit != nil {
+		switch *l.WeightUnit {
+		case wgerWeightUnitLb:
+			weight *= lbToKg
+		case wgerWeightUnitBodyweight:
+			bodyweight = true
+		case wgerWeightUnitPlates:
+			weight = 0
+		case wgerWeightUnitKmh, wgerWeightUnitMph:
+			return nil, false
+		}
+	}
+	var loggedAt *time.Time
+	if t, err := time.Parse(time.RFC3339, l.Date); err == nil {
+		loggedAt = &t
+	}
+	return map[string]any{
+		"wger_id":     l.ID,
+		"session_id":  l.Session,
+		"logged_at":   loggedAt,
+		"exercise_id": l.Exercise,
+		"date":        l.Date[:min(10, len(l.Date))],
+		"weight":      weight,
+		"repetitions": int(math.Round(reps)),
+		"timed":       timed,
+		"bodyweight":  bodyweight,
+	}, true
+}
 
 // Progress ranges (percent of the whole sync) per phase, in the order the sync runs them.
 const (
@@ -282,26 +341,9 @@ func (w *WgerWorker) sync(ctx context.Context, p *syncProgress) error {
 
 	entries := make([]map[string]any, 0, len(logs))
 	for _, l := range logs {
-		if l.RepetitionsUnit != nil && *l.RepetitionsUnit != wgerRepsUnitReps {
-			continue // seconds, minutes, distance, ... — not comparable as reps
+		if e, ok := logEntry(l); ok {
+			entries = append(entries, e)
 		}
-		weight := parseFloat(l.Weight)
-		if l.WeightUnit != nil && *l.WeightUnit == wgerWeightUnitLb {
-			weight *= lbToKg
-		}
-		var loggedAt *time.Time
-		if t, err := time.Parse(time.RFC3339, l.Date); err == nil {
-			loggedAt = &t
-		}
-		entries = append(entries, map[string]any{
-			"wger_id":     l.ID,
-			"session_id":  l.Session,
-			"logged_at":   loggedAt,
-			"exercise_id": l.Exercise,
-			"date":        l.Date[:min(10, len(l.Date))],
-			"weight":      weight,
-			"repetitions": int(parseFloat(l.Repetitions)),
-		})
 	}
 	p.step(ctx, "Saving sets", 95, 95, 0, 0)
 	if err := postJSON(ctx, w.APIBaseURL+"/internal/workout/entries", entries); err != nil {

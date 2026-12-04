@@ -47,7 +47,8 @@ type CalendarExercise struct {
 	Sets         int      `json:"sets"`
 	Reps         int      `json:"reps"`
 	Volume       float64  `json:"volume"`
-	Unit         string   `json:"unit"` // kg (weight × reps) or reps (every set without weight)
+	Unit         string   `json:"unit"`            // kg (weight × reps), reps (every set without weight), kg·s or s (holds)
+	Timed        bool     `json:"timed,omitempty"` // a hold: the sets' reps are seconds
 	Baseline     *float64 `json:"baseline,omitempty"`
 	BaselineSets int      `json:"baselineSets,omitempty"`
 	PlannedSets  *int     `json:"plannedSets,omitempty"`
@@ -227,6 +228,7 @@ func buildCalendar(entries []WorkoutLogEntry, exercises []WorkoutExercise, sessi
 		sets        map[int][]set // per exercise, in logged order
 	}
 	days := map[string]*dayAgg{}
+	timed := map[int]bool{}     // exercises logged as holds (seconds)
 	for _, e := range entries { // ordered by date and time logged (API)
 		if e.Repetitions <= 0 {
 			continue
@@ -246,6 +248,9 @@ func buildCalendar(entries []WorkoutLogEntry, exercises []WorkoutExercise, sessi
 			d.order = append(d.order, e.ExerciseID)
 		}
 		d.sets[e.ExerciseID] = append(d.sets[e.ExerciseID], set{e.Weight, e.Repetitions})
+		if e.Timed {
+			timed[e.ExerciseID] = true
+		}
 	}
 
 	dates := make([]string, 0, len(days))
@@ -343,6 +348,11 @@ func buildCalendar(entries []WorkoutLogEntry, exercises []WorkoutExercise, sessi
 				if s.weight != 0 {
 					ce.Unit = "kg"
 				}
+			}
+			if timed[id] {
+				// Seconds × the load (bodyweight that day plus added weight): the same hold after a
+				// bulk is more
+				ce.Timed, ce.Unit = true, map[string]string{"kg": "kg·s", "reps": "s"}[ce.Unit]
 			}
 			cd.Volume += ce.Volume
 

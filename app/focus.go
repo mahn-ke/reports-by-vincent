@@ -193,7 +193,7 @@ func weightAtLevel(level float64, th []float64) float64 {
 
 // loadFor is the load a set is compared with: half the logged total for two-dumbbell exercises (the
 // standards count one dumbbell); the whole body for bodyweight standards (dips, pull-ups), i.e. bodyweight
-// plus the added weight, or for assisted sets the working load entries already carry (applyAssisted).
+// plus the added weight, or for assisted sets the working load entries already carry (applyLoads).
 func loadFor(e WorkoutLogEntry, std strengthStandard, assisted map[int]bool, bodyweight float64) float64 {
 	switch {
 	case focusTwoDumbbells[e.ExerciseID]:
@@ -263,6 +263,9 @@ func computeFocus(now time.Time, sex string, body []BodyMeasurement, entries []W
 			for _, g := range muscleGroups(ex) {
 				sets[g]++
 			}
+		}
+		if e.Timed {
+			continue // a hold: no 1RM to compare with a standard
 		}
 		std := strengthStandards[focusExerciseStandards[e.ExerciseID]]
 		load := loadFor(e, std, assisted, r.BodyweightKg)

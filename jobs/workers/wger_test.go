@@ -2,6 +2,7 @@ package workers
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 )
 
@@ -102,6 +103,46 @@ func TestMuscleOverrideNamesAreWgerMuscles(t *testing.T) {
 			if !wger[m] {
 				t.Errorf("%s: %q is not a wger muscle name", o.Name, m)
 			}
+		}
+	}
+}
+
+func TestLogEntryUnits(t *testing.T) {
+	str := func(s string) *string { return &s }
+	unit := func(i int) *int { return &i }
+	log := func(weight string, wu int, reps string, ru int) wgerWorkoutLog {
+		return wgerWorkoutLog{ID: "x", Exercise: 1, Date: "2026-12-01T10:00:00Z", Weight: str(weight), WeightUnit: unit(wu),
+			Repetitions: str(reps), RepetitionsUnit: unit(ru)}
+	}
+	for _, c := range []struct {
+		name              string
+		l                 wgerWorkoutLog
+		ok                bool
+		weight            float64
+		reps              int
+		timed, bodyweight bool
+	}{
+		{"kg × reps", log("50.00", 1, "5.00", 1), true, 50, 5, false, false},
+		{"lb in kg", log("100.00", 2, "5.00", 1), true, 45.359237, 5, false, false},
+		{"until failure counts reps", log("20.00", 1, "12.00", 2), true, 20, 12, false, false},
+		{"max reps counts reps", log("0.00", 1, "9.00", 7), true, 0, 9, false, false},
+		{"plank: seconds on bodyweight", log("0.00", 3, "60.00", 3), true, 0, 60, true, true},
+		{"minutes become seconds", log("5.00", 3, "1.50", 4), true, 5, 90, true, true},
+		{"plates are no weight", log("3.00", 4, "8.00", 1), true, 0, 8, false, false},
+		{"distance is skipped", log("0.00", 1, "5.00", 6), false, 0, 0, false, false},
+		{"speed is skipped", log("10.00", 5, "20.00", 4), false, 0, 0, false, false},
+	} {
+		e, ok := logEntry(c.l)
+		if ok != c.ok {
+			t.Errorf("%s: ok = %v", c.name, ok)
+			continue
+		}
+		if !ok {
+			continue
+		}
+		if w := e["weight"].(float64); math.Abs(w-c.weight) > 1e-6 || e["repetitions"] != c.reps ||
+			e["timed"] != c.timed || e["bodyweight"] != c.bodyweight {
+			t.Errorf("%s: got %v", c.name, e)
 		}
 	}
 }

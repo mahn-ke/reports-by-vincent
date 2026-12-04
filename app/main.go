@@ -106,7 +106,9 @@ type WorkoutLogEntry struct {
 	ExerciseID  int        `json:"exercise_id"`
 	Date        string     `json:"date"`
 	Weight      float64    `json:"weight"`
-	Repetitions int        `json:"repetitions"`
+	Repetitions int        `json:"repetitions"` // seconds for Timed sets
+	Timed       bool       `json:"timed"`       // a hold (plank): Repetitions are seconds, no e1RM
+	Bodyweight  bool       `json:"bodyweight"`  // wger's Body Weight unit: Weight is added on top of bodyweight
 }
 
 // --- Template rendering ---

@@ -96,6 +96,9 @@ func buildProgress(body []BodyMeasurement, entries []WorkoutLogEntry, exercises 
 			continue // cardio and whole-body machines: not resistance volume
 		}
 		sets[k]++
+		if e.Timed {
+			continue // a hold: a set, but seconds aren't repetitions for volume load or e1RM
+		}
 		load[k] += e.Weight * float64(e.Repetitions)
 		if v := progressE1RM(e.Weight, e.Repetitions); v > 0 {
 			if top[e.ExerciseID] == nil {

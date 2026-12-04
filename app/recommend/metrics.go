@@ -297,8 +297,8 @@ func computeStrength(m *Metrics, in Input, cfg Config, loc *time.Location, today
 	// Top-set e1RM per exercise per date.
 	top := map[int]map[string]float64{}
 	for _, s := range in.Sets {
-		if s.Reps > cfg.StrengthMaxReps {
-			continue
+		if s.Timed || s.Reps > cfg.StrengthMaxReps {
+			continue // holds have no e1RM
 		}
 		t, ok := parseDate(s.Date, loc)
 		if !ok || t.Before(from) || t.After(today) {

@@ -153,3 +153,17 @@ func TestCheckpointTemplatesRender(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckpointHeadlineGrammar(t *testing.T) {
+	ref := Checkpoint{Week: "2026-06-22", Snapshot: CheckpointSnapshot{WeightKg: 95.8, Sets: 40, Sessions: 3,
+		Lifts: []CheckpointLift{{1, "Bench", 100}, {2, "Squat", 140}}}}
+	cur := Checkpoint{Week: "2026-10-19", Snapshot: CheckpointSnapshot{WeightKg: 96.4, Sets: 40, Sessions: 3,
+		Lifts: []CheckpointLift{{1, "Bench", 100.5}, {2, "Squat", 140}}}}
+	if h := compareCheckpoints(cur, &ref).Headline; !strings.HasPrefix(h, "Holding: about as strong as at 95.8 kg") {
+		t.Errorf("headline = %q", h)
+	}
+	cur.Snapshot.Lifts = []CheckpointLift{{1, "Bench", 110}, {2, "Squat", 150}}
+	if h := compareCheckpoints(cur, &ref).Headline; !strings.HasPrefix(h, "Progressing: stronger than at") {
+		t.Errorf("headline = %q", h)
+	}
+}

@@ -116,7 +116,7 @@ func (a *App) buildInput(ctx context.Context, now time.Time) (recommend.Input, e
 		}
 	}
 
-	entries = applyAssisted(entries, body, profileAssisted()) // working load of assisted sets
+	entries = applyLoads(entries, body, profileAssisted()) // working load of assisted and bodyweight sets
 	cfg := engineConfig()
 	in := recommend.Input{Now: now}
 	for _, b := range body {
@@ -133,7 +133,7 @@ func (a *App) buildInput(ctx context.Context, now time.Time) (recommend.Input, e
 		muscles[e.ID] = e.Muscles
 	}
 	for _, e := range entries {
-		in.Sets = append(in.Sets, recommend.SetEntry{Date: e.Date, ExerciseID: e.ExerciseID, WeightKg: e.Weight, Reps: e.Repetitions, Muscles: muscles[e.ExerciseID]})
+		in.Sets = append(in.Sets, recommend.SetEntry{Date: e.Date, ExerciseID: e.ExerciseID, WeightKg: e.Weight, Reps: e.Repetitions, Timed: e.Timed, Muscles: muscles[e.ExerciseID]})
 	}
 	for _, s := range sessions {
 		in.Sessions = append(in.Sessions, s.Date)

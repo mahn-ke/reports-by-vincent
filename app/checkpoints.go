@@ -194,10 +194,13 @@ func buildSnapshot(m cpMark, weeks []ProgressWeek, body []BodyMeasurement, entri
 		}
 		days[e.Date] = true
 		sets++
-		volume += e.Weight * float64(e.Repetitions)
 		for _, g := range groups {
 			s.MuscleSets[g]++
 		}
+		if e.Timed {
+			continue // a hold: a set, but seconds aren't repetitions for volume load or e1RM
+		}
+		volume += e.Weight * float64(e.Repetitions)
 		if v := progressE1RM(e.Weight, e.Repetitions); v > best[e.ExerciseID] {
 			best[e.ExerciseID] = v
 		}
@@ -474,21 +477,24 @@ func compareCheckpoints(cur Checkpoint, ref *Checkpoint) CPComparison {
 	}
 	sort.Slice(c.Muscles, func(i, j int) bool { return c.Muscles[i].Now > c.Muscles[j].Now })
 
-	where := fmt.Sprintf("than at %.1f kg on %s", a.WeightKg, ref.Date())
-	if !c.SameWeight {
-		where = fmt.Sprintf("than at the previous checkpoint (%+.1f kg)", c.WeightDelta)
+	// "stronger than at …", but "about as strong as at …"
+	where := func(word string) string {
+		if !c.SameWeight {
+			return fmt.Sprintf("%s at the previous checkpoint (%+.1f kg)", word, c.WeightDelta)
+		}
+		return fmt.Sprintf("%s at %.1f kg on %s", word, a.WeightKg, ref.Date())
 	}
 	switch {
 	case !hasStrength:
 		c.Headline = "Not enough shared exercises to compare strength"
 	case strength >= cpStrengthPct:
-		c.Tone, c.Headline = "success", "Progressing: stronger "+where
+		c.Tone, c.Headline = "success", "Progressing: stronger "+where("than")
 	case strength <= -cpStrengthPct:
-		c.Tone, c.Headline = "danger", "Regressing: weaker "+where
+		c.Tone, c.Headline = "danger", "Regressing: weaker "+where("than")
 	case len(c.Watch) > len(c.Keep):
-		c.Tone, c.Headline = "warning", "Stalling: same strength but less training "+where
+		c.Tone, c.Headline = "warning", "Stalling: same strength but less training "+where("than")
 	default:
-		c.Tone, c.Headline = "info", "Holding: about as strong "+where
+		c.Tone, c.Headline = "info", "Holding: about as strong "+where("as")
 	}
 	return c
 }

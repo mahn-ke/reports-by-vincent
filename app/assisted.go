@@ -8,11 +8,15 @@ import (
 	"time"
 )
 
-// Assisted exercises (assisted dip or pull-up machines) are logged with the machine setting: the
-// counterweight that works against you, not the load you move. The load is your bodyweight on that day
-// minus the counterweight, so 20 kg of assistance at 90 kg is a set of dips at 70 kg. Every page converts
-// the logged sets this way before using them (effectiveEntries), so volume, e1RM, overload, checkpoints,
-// insights and focus all see the working load.
+// Sets whose load depends on bodyweight are converted to the load moved before any page uses them
+// (workoutEntries), so volume, e1RM, overload, checkpoints, insights and focus all see the working load:
+//
+//   - Assisted exercises (assisted dip or pull-up machines) are logged with the machine setting, the
+//     counterweight that helps. The load is bodyweight that day minus it: 20 kg of assistance at 90 kg
+//     is a set of dips at 70 kg. wger has no such setting, so which exercises are assisted is chosen on
+//     the settings page.
+//   - Bodyweight sets (wger's "Body Weight" unit, e.g. the plank) carry the weight added on top. The
+//     load is bodyweight that day plus it, so the same 60 s plank after a bulk counts as more.
 
 // defaultAssisted is used until the settings page stores a choice: Dips (wger 194) and Pull-ups (wger 475),
 // both logged on the assisted machine (the same 7 kg steps).
@@ -72,13 +76,11 @@ func bodyweightOn(weighIns []BodyMeasurement, date string) float64 {
 	return weighIns[0].Weight
 }
 
-// applyAssisted returns entries with the sets of assisted exercises turned into their working load:
-// bodyweight that day minus the logged assistance, at least 0. Without any weigh-in the load is unknown and
-// the set counts by its repetitions (weight 0), like a bodyweight set. The input is not changed.
-func applyAssisted(entries []WorkoutLogEntry, body []BodyMeasurement, assisted map[int]bool) []WorkoutLogEntry {
-	if len(assisted) == 0 {
-		return entries
-	}
+// applyLoads returns entries with assisted and bodyweight sets turned into their working load: bodyweight
+// that day minus the logged assistance (at least 0), or plus the added weight. Without any weigh-in an
+// assisted set's load is unknown and counts by its repetitions (weight 0); a bodyweight set keeps its
+// added weight. The input is not changed.
+func applyLoads(entries []WorkoutLogEntry, body []BodyMeasurement, assisted map[int]bool) []WorkoutLogEntry {
 	var weighIns []BodyMeasurement
 	for _, b := range body {
 		if b.Weight > 0 {
@@ -89,15 +91,16 @@ func applyAssisted(entries []WorkoutLogEntry, body []BodyMeasurement, assisted m
 	out := make([]WorkoutLogEntry, len(entries))
 	copy(out, entries)
 	for i, e := range out {
-		if !assisted[e.ExerciseID] {
-			continue
+		switch {
+		case assisted[e.ExerciseID]:
+			if bw := bodyweightOn(weighIns, e.Date); bw > 0 {
+				out[i].Weight = max(0, bw-e.Weight)
+			} else {
+				out[i].Weight = 0
+			}
+		case e.Bodyweight:
+			out[i].Weight = bodyweightOn(weighIns, e.Date) + e.Weight
 		}
-		bw := bodyweightOn(weighIns, e.Date)
-		if bw == 0 {
-			out[i].Weight = 0
-			continue
-		}
-		out[i].Weight = max(0, bw-e.Weight)
 	}
 	return out
 }
@@ -107,12 +110,8 @@ func applyAssisted(entries []WorkoutLogEntry, body []BodyMeasurement, assisted m
 func (a *App) workoutEntries(ctx context.Context, body []BodyMeasurement) []WorkoutLogEntry {
 	var entries []WorkoutLogEntry
 	a.apiGet(ctx, "/internal/workout/entries", &entries)
-	assisted := profileAssisted()
-	if len(assisted) == 0 {
-		return entries
-	}
 	if body == nil {
 		a.apiGet(ctx, "/internal/body", &body)
 	}
-	return applyAssisted(entries, body, assisted)
+	return applyLoads(entries, body, profileAssisted())
 }

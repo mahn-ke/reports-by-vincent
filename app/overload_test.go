@@ -367,3 +367,18 @@ func TestCatchAllExercisesCountTowardsNoGroup(t *testing.T) {
 		t.Errorf("four-muscle groups = %v, want all four", got)
 	}
 }
+
+// The same hold after gaining weight is more: its volume is seconds × (bodyweight + added weight)
+func TestTimedBodyweightHoldOverloadsWithBodyweight(t *testing.T) {
+	ex := []WorkoutExercise{{ID: 458, Name: "Plank", Muscles: []string{"Abs"}}}
+	body := []BodyMeasurement{weighIn("2026-11-01T07:00", 88), weighIn("2026-11-20T07:00", 92)}
+	entries := applyLoads([]WorkoutLogEntry{
+		{Date: "2026-11-10", ExerciseID: 458, Repetitions: 60, Timed: true, Bodyweight: true},
+		{Date: "2026-11-24", ExerciseID: 458, Repetitions: 60, Timed: true, Bodyweight: true},
+	}, body, nil)
+	days := buildCalendar(entries, ex, nil, nil)
+	plank := exerciseOn(t, days, "2026-11-24", "Plank")
+	if plank.Status != statusUp || !plank.Timed || plank.Unit != "kg·s" || plank.Volume != 60*92 {
+		t.Errorf("same 60 s at 92 instead of 88 kg: want up in kg·s with volume %d, got %+v", 60*92, plank)
+	}
+}
