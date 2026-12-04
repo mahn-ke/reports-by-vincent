@@ -100,7 +100,7 @@ func TestFocusFindsTheLaggingGroup(t *testing.T) {
 		r.Groups[2].Status == "focus" {
 		t.Fatalf("Glutes and Quads (by name on a tie) should be the only focus groups, got %+v", r.Groups[:3])
 	}
-	for _, name := range []string{"Calves", "Hamstrings"} {
+	for _, name := range []string{"Calves (gastrocnemius)", "Hamstrings"} {
 		if g := groupNamed(t, r, name); g.HasLevel || g.Status != "unscored" || g.SetsPerWeek != 1 {
 			t.Errorf("%s: want its leg press sets counted but no level, got %+v", name, g)
 		}
@@ -354,4 +354,38 @@ func renderFocus(d focusPageData) string {
 	rec := httptest.NewRecorder()
 	renderTemplate(rec, "focus", d)
 	return rec.Body.String()
+}
+
+func TestFocusRoughEstimatesCountOnlyWithoutBetterOnes(t *testing.T) {
+	ex := append(focusExercises(), WorkoutExercise{ID: 81, Name: "DB row", Muscles: []string{"Lats"}})
+	b := &logBuilder{}
+	b.entries = balancedButLegs(4)  // lat pulldown at Intermediate (level 3), from a single
+	b.add("2026-12-01", 81, 10, 20) // 10 kg × 20: a rough dumbbell-row estimate, far below
+	r := computeFocus(focusNow, "male", focusBody(), b.entries, ex, nil)
+	lats := groupNamed(t, r, "Lats")
+	if !near(lats.Level, 3) {
+		t.Errorf("Lats: the rough row must not pull the level below 3, got %v", lats.Level)
+	}
+	var row FocusLift
+	for _, l := range lats.Lifts {
+		if l.ExerciseID == 81 {
+			row = l
+		}
+	}
+	if !row.HighReps || !row.Ignored {
+		t.Errorf("the row should be listed as rough and not counted, got %+v", row)
+	}
+
+	// A group with only rough estimates keeps them
+	b = &logBuilder{}
+	for _, e := range balancedButLegs(4) {
+		if e.ExerciseID != 355 {
+			b.entries = append(b.entries, e)
+		}
+	}
+	b.add("2026-12-01", 81, 10, 20)
+	r = computeFocus(focusNow, "male", focusBody(), b.entries, ex, nil)
+	if lats := groupNamed(t, r, "Lats"); !lats.HasLevel || lats.Lifts[0].Ignored || lats.Level >= 1 {
+		t.Errorf("only rough: want its low level counted, got %+v", lats)
+	}
 }

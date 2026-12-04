@@ -50,7 +50,7 @@ The type is only a label. Overload is scored the same way as the suggestions in 
 - The baseline is the **first N sets** of that session, where N is the number of sets planned for the exercise today (from the routine's sets config at that visit). Extra sets done last time don't raise the bar.
 - A set's volume is kg × reps, or the reps for sets without weight. Overload means strictly more volume.
 
-Each exercise counts towards each of its primary muscles in wger, or its category if wger lists none. Cardio exercises and exercises with more than four primary muscles (e.g. the rowing machine) count towards no group. A few exercises from wger.de have no muscles, or wrong ones. For those, `jobs/workers/muscle_overrides.go` holds researched primary muscles with their sources. They live in reports, not wger, because wger's weekly exercise sync from wger.de would reset local edits. A filling override is ignored as soon as wger.de tags the exercise itself; a `Replace` override corrects wrong tags and always wins. The wger app mirrors this list in `lib/features/exercises/muscle_mapping.dart`, so keep both in sync. A muscle group is overloaded when its volume beats its baseline. The day is:
+Each exercise counts towards each of its primary muscles in wger, or its category if wger lists none. Cardio exercises and exercises with more than four primary muscles (e.g. the rowing machine) count towards no group. A few exercises from wger.de have no muscles, or wrong ones. For those, `jobs/workers/muscle_overrides.go` holds researched primary muscles with their sources. They live in reports, not wger, because wger's weekly exercise sync from wger.de would reset local edits. A filling override is ignored as soon as wger.de tags the exercise itself; a `Replace` override corrects wrong tags and always wins. The wger app mirrors this list in `lib/features/exercises/muscle_mapping.dart`, so keep both in sync. The calf shows as two groups, "Calves (gastrocnemius)" (straight-leg raises) and "Calves (soleus)" (seated raises), because bent knees shift the work to the soleus (Signorile et al. 2002). A muscle group is overloaded when its exercises, each compared with its own last time, went up on average (the mean % change), so a hold measured in seconds × bodyweight weighs no more than a cable crunch. After a programme switch the group's volume is compared with the most similar earlier day instead. The day is:
 
 - **green** when every group was overloaded
 - **yellow** when at least half were, or when every group repeated last time exactly
@@ -77,7 +77,7 @@ volume (Schoenfeld 2017), otherwise train the group first in the session (Simão
 A timeline at the top of `/focus` scrubs back week by week (the report as of each Sunday since the first logged set, now
 at the right end): bars, colours, statuses and the focus cards update in place; the exercise tables always show today.
 
-Two-dumbbell exercises are logged as the total of both dumbbells; Strength Level counts one dumbbell, so focus halves
+A lift estimated only from sets above 12 reps (marked rough) doesn't count towards a group that has estimates from sets of up to 12 reps: 1RM predictions get less accurate as the reps rise (Reynolds et al. 2006). Two-dumbbell exercises are logged as the total of both dumbbells; Strength Level counts one dumbbell, so focus halves
 them (`focusTwoDumbbells`). Dips and pull-ups have reps standards (max reps at bodyweight); focus turns them into a load
 with Epley, which matches the 1RMs Strength Level states, and compares the whole body moved.
 

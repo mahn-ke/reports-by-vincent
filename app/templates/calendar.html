@@ -197,7 +197,7 @@ const RESULT = { up: '▲ overload', same: '= identical', down: '▼ less', firs
 const GROUP_SYMBOL = { up: '▲', same: '=', down: '▼', first: '○' };
 const GROUP_WORD = { up: 'overloaded', same: 'identical', down: 'less', first: 'first time' };
 // Short labels for wger's long (Latin) muscle names
-const SHORT_MUSCLE = { 'Obliquus externus abdominis': 'Obliques', 'Serratus anterior': 'Serratus', 'Lower back': 'Low back' };
+const SHORT_MUSCLE = { 'Calves (gastrocnemius)': 'Gastrocnemius', 'Calves (soleus)': 'Soleus', 'Obliquus externus abdominis': 'Obliques', 'Serratus anterior': 'Serratus', 'Lower back': 'Low back' };
 function groupChip(g) {
   const chip = document.createElement('span');
   chip.className = `mg-chip mg-${g.status}`;
@@ -210,7 +210,9 @@ function groupChip(g) {
   name.textContent = SHORT_MUSCLE[g.name] || g.name;
   chip.append(sym, name);
   chip.title = `${g.name}: ${GROUP_WORD[g.status] || g.status}` +
-    (g.status === 'first' ? '' : ` (${g.volume.toLocaleString()} vs ${g.baseline.toLocaleString()})`);
+    (g.status === 'first' ? '' : g.change !== undefined && g.change !== null
+      ? ` (${signed(g.change)}% on average across its exercises)`
+      : ` (${g.volume.toLocaleString()} vs ${g.baseline.toLocaleString()})`);
   chip.setAttribute('aria-label', chip.title);
   return chip;
 }
@@ -456,7 +458,9 @@ function showDetail(day) {
     // Full name plus previous → this session (difference) in the detail view
     chip.querySelector('.mg-name').textContent = g.status === 'first'
       ? `${g.name}: ${g.volume.toLocaleString()} (first time)`
-      : `${g.name}: ${g.baseline.toLocaleString()} → ${g.volume.toLocaleString()} (${signed(g.volume - g.baseline)})`;
+      : g.change !== undefined && g.change !== null
+        ? `${g.name}: ${signed(g.change)}% (average of its exercises)`
+        : `${g.name}: ${g.baseline.toLocaleString()} → ${g.volume.toLocaleString()} (${signed(g.volume - g.baseline)})`;
     chip.style.fontSize = '0.8rem';
     return chip;
   }));

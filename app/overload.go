@@ -63,12 +63,20 @@ type CalendarExercise struct {
 // CalendarGroup is one muscle group hit on a day. Volume and Baseline only cover the group's
 // exercises that have a previous session; a group without any is "first" and doesn't count
 // towards the day's colour.
+//
+// The group's verdict is the average change of its exercises, each against its own last time
+// (Change, in %), so every exercise counts the same whatever its unit: summing volumes let a
+// 60 s plank (seconds × bodyweight) outweigh every cable crunch. Days after a programme switch,
+// whose exercises have no last time, still compare the group's volume with the most similar day.
 type CalendarGroup struct {
-	Name     string  `json:"name"`
-	Volume   float64 `json:"volume"`
-	Baseline float64 `json:"baseline"`
-	Status   string  `json:"status"`
+	Name     string   `json:"name"`
+	Volume   float64  `json:"volume"`
+	Baseline float64  `json:"baseline"`
+	Change   *float64 `json:"change,omitempty"` // average % change of its exercises
+	Status   string   `json:"status"`
 	compared bool
+	ratioSum float64 // sum of each exercise's volume / its baseline
+	ratios   int
 }
 
 // SwitchInfo marks the first session of a plan day after a programme switch: its muscle groups are
@@ -124,6 +132,18 @@ const (
 // most similar to the first one after it, as in the app.
 const switchCandidates = 14
 
+// muscleLabels rename wger muscles where its names hide that they belong together. The calf has two:
+// the gastrocnemius (wger "Calves") works in straight-leg calf raises, the soleus in bent-knee (seated)
+// ones (Signorile et al. 2002, J Strength Cond Res 16(3):433-439), so they stay apart but read as calves.
+var muscleLabels = map[string]string{"Calves": "Calves (gastrocnemius)", "Soleus": "Calves (soleus)"}
+
+func muscleLabel(m string) string {
+	if l, ok := muscleLabels[m]; ok {
+		return l
+	}
+	return m
+}
+
 // muscleGroups are the groups an exercise counts towards: its primary muscles, else its category.
 // None for cardio and exercises with more than maxGroupMuscles primary muscles.
 func muscleGroups(ex WorkoutExercise) []string {
@@ -133,7 +153,7 @@ func muscleGroups(ex WorkoutExercise) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, m := range ex.Muscles {
-		if m = strings.TrimSpace(m); m != "" && !seen[m] {
+		if m = muscleLabel(strings.TrimSpace(m)); m != "" && !seen[m] {
 			seen[m] = true
 			out = append(out, m)
 		}
@@ -390,6 +410,10 @@ func buildCalendar(entries []WorkoutLogEntry, exercises []WorkoutExercise, sessi
 						g.Volume += ce.Volume
 						g.Baseline += base
 						g.compared = true
+						if base > 0 {
+							g.ratioSum += ce.Volume / base
+							g.ratios++
+						}
 					}
 				}
 			}
@@ -412,6 +436,12 @@ func buildCalendar(entries []WorkoutLogEntry, exercises []WorkoutExercise, sessi
 			if g.compared {
 				total++
 				g.Status = compareVolumes(g.Volume, g.Baseline)
+				if switchBase == nil && g.ratios > 0 {
+					avg := g.ratioSum / float64(g.ratios)
+					change := round2((avg - 1) * 100)
+					g.Change = &change
+					g.Status = compareVolumes(avg, 1)
+				}
 				switch g.Status {
 				case statusUp:
 					up++

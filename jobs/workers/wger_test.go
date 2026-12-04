@@ -3,6 +3,7 @@ package workers
 import (
 	"encoding/json"
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -143,6 +144,21 @@ func TestLogEntryUnits(t *testing.T) {
 		if w := e["weight"].(float64); math.Abs(w-c.weight) > 1e-6 || e["repetitions"] != c.reps ||
 			e["timed"] != c.timed || e["bodyweight"] != c.bodyweight {
 			t.Errorf("%s: got %v", c.name, e)
+		}
+	}
+}
+
+func TestReplaceOverridesBeatWgerTags(t *testing.T) {
+	for _, c := range []struct {
+		uuid     string
+		fromWger []string
+		want     string
+	}{
+		{"6b537206-4c1c-40b5-9294-f8a6d88030fb", []string{"Chest"}, "Shoulders"},
+		{"66a42396-c207-44da-bc75-758a89d32404", []string{"Hamstrings", "Calves", "Glutes", "Quads"}, "Quads,Glutes"},
+	} {
+		if got := strings.Join(primaryMuscles(c.uuid, c.fromWger), ","); got != c.want {
+			t.Errorf("%s: want %s, got %s", c.uuid, c.want, got)
 		}
 	}
 }

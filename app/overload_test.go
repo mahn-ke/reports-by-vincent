@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 )
@@ -380,5 +381,35 @@ func TestTimedBodyweightHoldOverloadsWithBodyweight(t *testing.T) {
 	plank := exerciseOn(t, days, "2026-11-24", "Plank")
 	if plank.Status != statusUp || !plank.Timed || plank.Unit != "kg·s" || plank.Volume != 60*92 {
 		t.Errorf("same 60 s at 92 instead of 88 kg: want up in kg·s with volume %d, got %+v", 60*92, plank)
+	}
+}
+
+func TestCalfMusclesReadAsCalves(t *testing.T) {
+	got := muscleGroups(WorkoutExercise{ID: 1, Muscles: []string{"Soleus", "Calves", "Quads"}})
+	want := []string{"Calves (soleus)", "Calves (gastrocnemius)", "Quads"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("want %v, got %v", want, got)
+	}
+}
+
+// Each exercise counts the same towards its group: a hold's large volume (seconds × bodyweight)
+// must not hide that the other abs exercise dropped
+func TestGroupVerdictAveragesItsExercises(t *testing.T) {
+	ex := []WorkoutExercise{{ID: 458, Name: "Plank", Muscles: []string{"Abs"}}, {ID: 173, Name: "Cable crunch", Muscles: []string{"Abs"}}}
+	b := &logBuilder{}
+	b.add("2026-11-10", 458, 90, 60).add("2026-11-10", 173, 50, 10)
+	b.add("2026-11-17", 458, 92, 60).add("2026-11-17", 173, 40, 10) // plank +2.2 % (+120), crunch −20 % (−100)
+	for i := range b.entries {
+		if b.entries[i].ExerciseID == 458 {
+			b.entries[i].Timed = true
+		}
+	}
+	days := buildCalendar(b.entries, ex, nil, nil)
+	abs := days[1].Groups[0]
+	if abs.Status != statusDown || abs.Change == nil || math.Abs(*abs.Change-(-8.89)) > 0.01 {
+		t.Errorf("want Abs down by the average of +2.22 %% and −20 %% although the summed volume rose, got %+v (change %v)", abs, deref(abs.Change))
+	}
+	if days[1].Status != statusDown {
+		t.Errorf("the day follows its only group, got %s", days[1].Status)
 	}
 }

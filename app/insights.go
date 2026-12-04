@@ -130,7 +130,9 @@ func (a *App) buildInput(ctx context.Context, now time.Time) (recommend.Input, e
 	}
 	muscles := map[int][]string{}
 	for _, e := range exercises {
-		muscles[e.ID] = e.Muscles
+		for _, m := range e.Muscles {
+			muscles[e.ID] = append(muscles[e.ID], muscleLabel(m))
+		}
 	}
 	for _, e := range entries {
 		in.Sets = append(in.Sets, recommend.SetEntry{Date: e.Date, ExerciseID: e.ExerciseID, WeightKg: e.Weight, Reps: e.Repetitions, Timed: e.Timed, Muscles: muscles[e.ExerciseID]})

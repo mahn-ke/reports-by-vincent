@@ -54,6 +54,7 @@ var References = []Reference{
 	{39, "Henselmans M, Bjørnsen T, Hedderman R, Vårvik FT. The effect of carbohydrate intake on strength and resistance training performance: a systematic review. Nutrients 2022;14(4):856."},
 	{40, "Simão R, de Salles BF, Figueiredo T, Dias I, Willardson JM. Exercise order in resistance training. Sports Med 2012;42(3):251–265."},
 	{41, "Strength Level. Strength standards by bodyweight (crowd-sourced from users' logged lifts). https://strengthlevel.com/strength-standards, accessed 2026-12-04."},
+	{42, "Reynolds JM, Gordon TJ, Robergs RA. Prediction of one repetition maximum strength from multiple repetition maximum testing and anthropometry. J Strength Cond Res 2006;20(3):584–592."},
 }
 
 var superDigits = []rune("⁰¹²³⁴⁵⁶⁷⁸⁹")

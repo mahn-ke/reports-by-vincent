@@ -305,8 +305,8 @@ func TestCatalogueRefsExist(t *testing.T) {
 		}
 		known[r.N] = true
 	}
-	if len(References) != 41 {
-		t.Errorf("want 41 references, got %d", len(References))
+	if len(References) != 42 {
+		t.Errorf("want 42 references, got %d", len(References))
 	}
 	for _, e := range Catalogue {
 		for _, n := range e.Refs {

@@ -159,7 +159,7 @@ var strengthStandards = map[string]strengthStandard{
 
 // focusExerciseStandards maps wger exercise ids (of fitness.by.vincent.mahn.ke) to a standard.
 // Exercises without a fitting standard are left out and listed as unscored on the page: the high-incline smith
-// press, cable press-arounds, the cable one-arm row (1186) and the split squat tagged as bodyweight but logged with load (989).
+// press and cable press-arounds.
 var focusExerciseStandards = map[int]string{
 	73:   "bench-press",                    // Barbell bench press
 	129:  "chest-press",                    // Chest press machine
@@ -181,6 +181,7 @@ var focusExerciseStandards = map[int]string{
 	355:  "lat-pulldown",                   // Lat pulldown
 	723:  "lat-pulldown",                   // Wide-grip lat pulldown
 	81:   "dumbbell-row",                   // One-arm dumbbell row
+	1186: "dumbbell-row",                   // One-arm bent row (a dumbbell, though wger lists a cable)
 	1566: "machine-row",                    // Seated machine row
 	1117: "seated-cable-row",               // Seated cable row
 	919:  "t-bar-row",                      // T-bar row
@@ -203,6 +204,7 @@ var focusExerciseStandards = map[int]string{
 	1541: "romanian-deadlift",              // Barbell Romanian deadlift
 	184:  "deadlift",                       // Deadlift
 	1554: "dumbbell-bulgarian-split-squat", // Dumbbell Bulgarian split squat
+	989:  "dumbbell-bulgarian-split-squat", // Bulgarian split squat (two dumbbells, logged as the total)
 	206:  "dumbbell-lunge",                 // Dumbbell walking lunge
 	369:  "leg-extension",                  // Leg extension
 	366:  "seated-leg-curl",                // Seated leg curl
@@ -230,4 +232,5 @@ var focusTwoDumbbells = map[int]bool{
 	567:  true, // Dumbbell shoulder press
 	1084: true, // Dumbbell floor press
 	1554: true, // Dumbbell Bulgarian split squat
+	989:  true, // Bulgarian split squat
 }

@@ -53,7 +53,7 @@ var focusStandardGroups = map[string][]string{
 	"cable-lateral-raise": {"Shoulders"}, "dumbbell-lateral-raise": {"Shoulders"}, "machine-reverse-fly": {"Shoulders"},
 	"dumbbell-reverse-fly": {"Shoulders"}, "face-pull": {"Shoulders"}, "arnold-press": {"Shoulders"},
 	"dumbbell-shoulder-press": {"Shoulders"}, "machine-shoulder-press": {"Shoulders"}, "shoulder-press": {"Shoulders"},
-	"seated-calf-raise": {"Soleus"}, "sled-press-calf-raise": {"Calves"},
+	"seated-calf-raise": {"Calves (soleus)"}, "sled-press-calf-raise": {"Calves (gastrocnemius)"},
 	"cable-crunch":      {"Abs"},
 	"romanian-deadlift": {"Hamstrings", "Glutes"}, "deadlift": {"Glutes", "Hamstrings"},
 	"dumbbell-bulgarian-split-squat": {"Quads", "Glutes"}, "dumbbell-lunge": {"Quads", "Glutes"},
@@ -74,6 +74,7 @@ type FocusLift struct {
 	Standard   string    // Strength Level name of the standard
 	E1RM       float64   // best estimated 1RM in the window
 	HighReps   bool      // estimated from sets above progressMaxReps only: less reliable
+	Ignored    bool      // a rough estimate left out of this group's level, which has better ones
 	Note       string    // how the load was derived (per dumbbell, assisted, bodyweight), empty for the logged weight
 	Level      float64   // 0..5
 	Thresholds []float64 // kg for Beginner..Elite at your bodyweight
@@ -347,14 +348,25 @@ func computeFocus(now time.Time, sex string, body []BodyMeasurement, entries []W
 	}
 
 	// Group levels from the lifts, the overall level from the groups
-	byGroup := map[string][]float64{}
+	// Estimates from sets above progressMaxReps only are rough (1RM predictions get less accurate as
+	// the reps rise, Reynolds et al. 2006, ref. 42): they count only for groups without better ones.
+	precise := map[string][]float64{}
+	rough := map[string][]float64{}
 	for _, l := range lifts {
 		for _, g := range l.Groups {
-			byGroup[g] = append(byGroup[g], l.Level)
+			if l.HighReps {
+				rough[g] = append(rough[g], l.Level)
+			} else {
+				precise[g] = append(precise[g], l.Level)
+			}
 		}
 	}
 	var levels []float64
-	for g, ls := range byGroup {
+	for _, g := range sortedKeys(precise, rough) {
+		ls := precise[g]
+		if len(ls) == 0 {
+			ls = rough[g]
+		}
 		fg := group(g)
 		fg.Level, fg.HasLevel = medianOf(ls), true
 		levels = append(levels, fg.Level)
@@ -371,7 +383,9 @@ func computeFocus(now time.Time, sex string, body []BodyMeasurement, entries []W
 		}
 		l.Expected = math.Round(weightAtLevel(r.Overall, l.Thresholds)*2) / 2
 		for _, g := range l.Groups {
-			groups[g].Lifts = append(groups[g].Lifts, *l)
+			lift := *l
+			lift.Ignored = l.HighReps && len(precise[g]) > 0
+			groups[g].Lifts = append(groups[g].Lifts, lift)
 		}
 	}
 
@@ -497,4 +511,20 @@ func focusTimeline(now time.Time, sex string, body []BodyMeasurement, entries []
 		}
 	}
 	return append(out, snapshotOf(today.Format("2006-01-02"), computeFocus(now, sex, body, entries, exercises, assisted)))
+}
+
+// sortedKeys returns the keys of both maps, sorted, so results don't depend on map order.
+func sortedKeys(a, b map[string][]float64) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, m := range []map[string][]float64{a, b} {
+		for k := range m {
+			if !seen[k] {
+				seen[k] = true
+				out = append(out, k)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }

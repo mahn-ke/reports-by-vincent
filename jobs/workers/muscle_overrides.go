@@ -21,6 +21,25 @@ type muscleOverride struct {
 }
 
 var muscleOverrides = map[string]muscleOverride{
+	"6b537206-4c1c-40b5-9294-f8a6d88030fb": {
+		Name:      "Reverse Pec Deck",
+		Primary:   []string{"Shoulders"}, // wger tags it Chest; the posterior deltoid does the work
+		Secondary: []string{"Trapezius"},
+		Replace:   true,
+		Sources: []string{
+			"Franke et al. 2015, J Sports Med Phys Fitness, PMID 24947920 (reverse pec deck: highest posterior deltoid activation)",
+			"Ekstrom et al. 2003, J Orthop Sports Phys Ther, doi:10.2519/jospt.2003.33.5.247 (middle trapezius in horizontal abduction)",
+		},
+	},
+	"66a42396-c207-44da-bc75-758a89d32404": {
+		Name:      "Leg Press",
+		Primary:   []string{"Quads", "Glutes"}, // wger also tags Hamstrings and Calves
+		Secondary: []string{"Hamstrings"},
+		Replace:   true,
+		Sources: []string{
+			"Escamilla et al. 1998, Med Sci Sports Exerc 30(4):556-569, PMID 9565938 (leg press: quadriceps-dominant, clearly lower hamstring activity than the squat)",
+		},
+	},
 	"e797ca42-f9fc-480a-8f48-7f6905978c72": {
 		Name:      "Pec deck rear delt fly",
 		Primary:   []string{"Shoulders"}, // wger has one deltoid entry; here the posterior head

@@ -99,7 +99,7 @@
       <tbody>
       {{range .Lifts}}
       <tr>
-        <td>{{.Name}}<div class="text-body-secondary" style="font-size:0.75em;">vs. {{.Standard}}{{with .Note}} · {{.}}{{end}}{{if .HighReps}} · from sets above 12 reps, rough{{end}}</div></td>
+        <td>{{.Name}}<div class="text-body-secondary" style="font-size:0.75em;">vs. {{.Standard}}{{with .Note}} · {{.}}{{end}}{{if .HighReps}} · from sets above 12 reps, rough{{if .Ignored}}, not counted: the group has better estimates{{end}}{{end}}</div></td>
         <td class="text-end">{{f1 .E1RM}} kg</td>
         <td class="text-end">{{f1 .Level}}</td>
         <td class="text-end {{if lt .E1RM .Expected}}text-danger-emphasis{{else}}text-success-emphasis{{end}}">{{f1 .Expected}} kg</td>
