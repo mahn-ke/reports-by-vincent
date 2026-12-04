@@ -74,6 +74,9 @@ overall level ("if you bench X you should leg press Y").
 Weekly sets per group (last 4 weeks, by wger's tags as in the calendar) decide the advice: below 10 sets a week more
 volume (Schoenfeld 2017), otherwise train the group first in the session (Simão 2012).
 
+A timeline at the top of `/focus` scrubs back week by week (the report as of each Sunday since the first logged set, now
+at the right end): bars, colours, statuses and the focus cards update in place; the exercise tables always show today.
+
 Two-dumbbell exercises are logged as the total of both dumbbells; Strength Level counts one dumbbell, so focus halves
 them (`focusTwoDumbbells`). Dips and pull-ups have reps standards (max reps at bodyweight); focus turns them into a load
 with Epley, which matches the 1RMs Strength Level states, and compares the whole body moved.

@@ -114,6 +114,17 @@ func LevelName(level float64) string {
 	return focusLevelNames[i]
 }
 
+// weighInsBefore keeps the weigh-ins before end.
+func weighInsBefore(body []BodyMeasurement, end time.Time) []BodyMeasurement {
+	out := make([]BodyMeasurement, 0, len(body))
+	for _, b := range body {
+		if b.MeasuredAt.Before(end) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
 // focusBodyweight is the median weigh-in over focusWeightDays days up to the latest one.
 func focusBodyweight(body []BodyMeasurement) float64 {
 	var latest time.Time
@@ -237,7 +248,11 @@ func computeFocus(now time.Time, sex string, body []BodyMeasurement, entries []W
 		r.Problem = "The strength standards differ by sex. Set it on the settings page."
 		return r
 	}
-	r.BodyweightKg = focusBodyweight(body)
+	// Everything as of the end of now's day: later sets and weigh-ins don't count, so the timeline
+	// can evaluate past dates
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	asOf := today.Format("2006-01-02")
+	r.BodyweightKg = focusBodyweight(weighInsBefore(body, today.AddDate(0, 0, 1)))
 	if r.BodyweightKg == 0 {
 		r.Problem = "No weigh-in yet: the standards depend on bodyweight."
 		return r
@@ -247,7 +262,6 @@ func computeFocus(now time.Time, sex string, body []BodyMeasurement, entries []W
 	for _, e := range exercises {
 		exByID[e.ID] = e
 	}
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	strengthFrom := today.AddDate(0, 0, -7*focusStrengthWeeks).Format("2006-01-02")
 	volumeFrom := today.AddDate(0, 0, -7*focusVolumeWeeks).Format("2006-01-02")
 
@@ -255,7 +269,7 @@ func computeFocus(now time.Time, sex string, body []BodyMeasurement, entries []W
 	bestHigh := map[int]float64{} // sets up to focusHighRepMax reps
 	sets := map[string]int{}
 	for _, e := range entries {
-		if e.Date < strengthFrom {
+		if e.Date < strengthFrom || e.Date > asOf {
 			continue
 		}
 		ex := exByID[e.ExerciseID]
@@ -428,4 +442,59 @@ func exerciseLabel(ex WorkoutExercise, id int) string {
 		return ex.Name
 	}
 	return "Exercise " + strconv.Itoa(id)
+}
+
+// FocusSnapshot is the focus report as of one date, for the timeline: what the page shows without the
+// lift tables.
+type FocusSnapshot struct {
+	Date        string               `json:"date"`
+	Overall     float64              `json:"overall"`
+	OverallName string               `json:"overallName"`
+	Bodyweight  float64              `json:"bodyweight"`
+	Problem     string               `json:"problem,omitempty"`
+	Groups      []FocusSnapshotGroup `json:"groups"`
+}
+
+type FocusSnapshotGroup struct {
+	Name        string  `json:"name"`
+	Status      string  `json:"status"`
+	Tone        string  `json:"tone"`
+	HasLevel    bool    `json:"hasLevel"`
+	Level       float64 `json:"level"`
+	LevelName   string  `json:"levelName"`
+	Lag         float64 `json:"lag"`
+	SetsPerWeek float64 `json:"setsPerWeek"`
+	Advice      string  `json:"advice"`
+}
+
+func snapshotOf(date string, r FocusReport) FocusSnapshot {
+	s := FocusSnapshot{Date: date, Overall: round2(r.Overall), OverallName: LevelName(r.Overall),
+		Bodyweight: round2(r.BodyweightKg), Problem: r.Problem, Groups: []FocusSnapshotGroup{}}
+	for _, g := range r.Groups {
+		s.Groups = append(s.Groups, FocusSnapshotGroup{Name: g.Name, Status: g.Status, Tone: focusTones[g.Status],
+			HasLevel: g.HasLevel, Level: round2(g.Level), LevelName: LevelName(g.Level), Lag: g.Lag,
+			SetsPerWeek: round2(g.SetsPerWeek), Advice: g.Advice})
+	}
+	return s
+}
+
+// focusTimeline evaluates the focus report at the end of every week (Sunday) from the week of the
+// first logged set, and today as the last point, oldest first.
+func focusTimeline(now time.Time, sex string, body []BodyMeasurement, entries []WorkoutLogEntry,
+	exercises []WorkoutExercise, assisted map[int]bool) []FocusSnapshot {
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	first := ""
+	for _, e := range entries {
+		if e.Repetitions > 0 && (first == "" || e.Date < first) {
+			first = e.Date
+		}
+	}
+	var out []FocusSnapshot
+	if start, err := time.Parse("2006-01-02", first); err == nil {
+		sunday := start.AddDate(0, 0, (7-int(start.Weekday()))%7)
+		for d := sunday; d.Before(today); d = d.AddDate(0, 0, 7) {
+			out = append(out, snapshotOf(d.Format("2006-01-02"), computeFocus(d, sex, body, entries, exercises, assisted)))
+		}
+	}
+	return append(out, snapshotOf(today.Format("2006-01-02"), computeFocus(now, sex, body, entries, exercises, assisted)))
 }

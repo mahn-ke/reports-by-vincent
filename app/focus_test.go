@@ -208,9 +208,9 @@ func TestFocusStandardsAreComplete(t *testing.T) {
 }
 
 func TestFocusPageRenders(t *testing.T) {
-	for _, r := range []FocusReport{
-		computeFocus(focusNow, "male", focusBody(), balancedButLegs(4), focusExercises(), nil),
-		computeFocus(focusNow, "", nil, nil, nil, nil),
+	for _, r := range []focusPageData{
+		focusPage(focusNow, "male", focusBody(), balancedButLegs(4), focusExercises(), nil),
+		focusPage(focusNow, "", nil, nil, nil, nil),
 	} {
 		rec := httptest.NewRecorder()
 		renderTemplate(rec, "focus", r)
@@ -274,4 +274,84 @@ func TestLevelOfWithEqualThresholds(t *testing.T) {
 	if got := levelOf(60, th); got < 2 || got >= 3 || math.IsNaN(got) {
 		t.Errorf("between Novice and Intermediate, got %v", got)
 	}
+}
+
+func TestFocusAsOfIgnoresLaterSetsAndWeighIns(t *testing.T) {
+	asOf := time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC)
+	body := []BodyMeasurement{
+		{MeasuredAt: time.Date(2026, 11, 20, 7, 0, 0, 0, time.UTC), Weight: 80},
+		{MeasuredAt: time.Date(2026, 11, 23, 7, 0, 0, 0, time.UTC), Weight: 95}, // the day after: doesn't count
+	}
+	b := &logBuilder{}
+	b.add("2026-11-20", 73, 98, 1).add("2026-11-20", 355, 85, 1).add("2026-11-20", 94, 46, 1).add("2026-11-20", 371, 162, 1)
+	b.add("2026-11-22", 371, 162, 1) // the day itself counts
+	b.add("2026-11-23", 371, 400, 1) // the day after doesn't
+	r := computeFocus(asOf, "male", body, b.entries, focusExercises(), nil)
+	if r.BodyweightKg != 80 {
+		t.Errorf("bodyweight as of the date: want 80, got %v", r.BodyweightKg)
+	}
+	if lp := groupNamed(t, r, "Quads").Lifts[0]; lp.E1RM != 162 {
+		t.Errorf("leg press: the 400 logged after the date must not count, got %v", lp.E1RM)
+	}
+	if q := groupNamed(t, r, "Quads"); q.SetsPerWeek != 0.5 {
+		t.Errorf("Quads sets: want 2 sets up to the date = 0.5/week, got %v", q.SetsPerWeek)
+	}
+}
+
+func TestFocusTimelineIsWeeklyUpToNow(t *testing.T) {
+	b := &logBuilder{}
+	b.add("2026-11-04", 73, 98, 1).add("2026-11-04", 355, 85, 1).add("2026-11-04", 94, 46, 1).add("2026-11-04", 371, 162, 1)
+	tl := focusTimeline(focusNow, "male", focusBody(), b.entries, focusExercises(), nil)
+	var dates []string
+	for _, s := range tl {
+		dates = append(dates, s.Date)
+	}
+	want := []string{"2026-11-08", "2026-11-15", "2026-11-22", "2026-11-29", "2026-12-04"}
+	if strings.Join(dates, " ") != strings.Join(want, " ") {
+		t.Fatalf("want the Sundays from the first logged week, then today: %v, got %v", want, dates)
+	}
+	now := computeFocus(focusNow, "male", focusBody(), b.entries, focusExercises(), nil)
+	if last := tl[len(tl)-1]; last.Overall != round2(now.Overall) || len(last.Groups) != len(now.Groups) {
+		t.Errorf("the last point is the report as of now, got %+v", last)
+	}
+	// focusBody's weigh-ins start on 2026-11-03, so every point has a bodyweight
+	if tl[0].Problem != "" || tl[0].Groups[0].Tone == "" {
+		t.Errorf("first point: want groups with tones, got %+v", tl[0])
+	}
+}
+
+func TestFocusPageHasTimelineAndPastGroups(t *testing.T) {
+	ex := append(focusExercises(), WorkoutExercise{ID: 659, Name: "Pushdown", Muscles: []string{"Triceps"}})
+	b := &logBuilder{}
+	// October: everything incl. triceps; triceps is older than the 8 weeks of now
+	b.add("2026-10-05", 73, 98, 1).add("2026-10-05", 355, 85, 1).add("2026-10-05", 94, 46, 1).add("2026-10-05", 659, 56, 1)
+	b.entries = append(b.entries, balancedButLegs(4)...)
+	body := append(focusBody(), BodyMeasurement{MeasuredAt: time.Date(2026, 10, 1, 7, 0, 0, 0, time.UTC), Weight: 80})
+	d := focusPage(focusNow, "male", body, b.entries, ex, nil)
+	var triceps *FocusGroup
+	for i := range d.Cards {
+		if d.Cards[i].Name == "Triceps" {
+			triceps = &d.Cards[i]
+		}
+	}
+	if triceps == nil || triceps.Status != "absent" {
+		t.Fatalf("Triceps exists only in the past: want a hidden card, got %+v", d.Cards)
+	}
+	rec := httptest.NewRecorder()
+	renderTemplate(rec, "focus", d)
+	body2 := rec.Body.String()
+	for _, want := range []string{`id="tl-range"`, `const timeline = [`, `"date":"2026-10-11"`, `data-group="Triceps" hidden`} {
+		if !strings.Contains(body2, want) {
+			t.Errorf("page lacks %s", want)
+		}
+	}
+	if d := focusPage(focusNow, "", nil, nil, nil, nil); d.Timeline != nil || strings.Contains(renderFocus(d), "tl-range") {
+		t.Errorf("without sex there is nothing to scrub")
+	}
+}
+
+func renderFocus(d focusPageData) string {
+	rec := httptest.NewRecorder()
+	renderTemplate(rec, "focus", d)
+	return rec.Body.String()
 }

@@ -19,14 +19,32 @@
 
 {{with .Problem}}<div class="alert alert-secondary">{{.}} <a href="/settings">Settings</a></div>{{else}}
 
-<div class="d-flex flex-wrap gap-2 mb-3">
-  <span class="badge text-bg-dark fs-6">Overall: {{levelName .Overall}} ({{f1 .Overall}})</span>
-  <span class="badge text-bg-dark fs-6">{{f1 .BodyweightKg}} kg bodyweight</span>
+{{if .Timeline}}
+<div class="card mb-3" id="tl">
+  <div class="card-body py-2">
+    <div class="d-flex flex-wrap align-items-baseline gap-2">
+      <span class="small text-body-secondary">Timeline</span>
+      <span id="tl-label" class="fw-semibold">Now</span>
+      <span id="tl-note" class="small text-body-secondary ms-auto" hidden>The exercise tables below show today</span>
+    </div>
+    <input type="range" class="form-range" id="tl-range" min="0" max="0" value="0" step="1"
+      aria-label="Date of the focus report, from the first logged week to now">
+    <div id="tl-ticks" class="position-relative small text-body-secondary" style="height:1.1rem;"></div>
+  </div>
 </div>
+{{end}}
 
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <span class="badge text-bg-dark fs-6" id="overall-badge">Overall: {{levelName .Overall}} ({{f1 .Overall}})</span>
+  <span class="badge text-bg-dark fs-6" id="bw-badge">{{f1 .BodyweightKg}} kg bodyweight</span>
+</div>
+<div class="alert alert-secondary" id="tl-problem" hidden></div>
+
+<div id="focus-now">
 {{$focus := false}}
 {{range .Groups}}{{if or (eq .Status "focus") (eq .Status "watch")}}{{$focus = true}}{{end}}{{end}}
 <h5>Focus on</h5>
+<div id="focus-cards">
 {{if $focus}}
 <div class="row g-2 mb-4">
   {{range .Groups}}{{if or (eq .Status "focus") (eq .Status "watch")}}
@@ -47,26 +65,26 @@
 {{else}}
 <div class="alert alert-success">No muscle group is a quarter level or more behind the rest. Keep it balanced.</div>
 {{end}}
+</div>
 
 <h5>All muscle groups</h5>
 <p class="small text-body-secondary mb-2">Bars on the 0–5 scale; the white line is your overall level.</p>
 {{$overall := .Overall}}
-{{range .Groups}}
-<details class="card mb-2">
+<div id="focus-groups">
+{{range .Cards}}
+<details class="card mb-2" data-group="{{.Name}}"{{if eq .Status "absent"}} hidden{{end}}>
   <summary class="card-body py-2" style="list-style:none;cursor:pointer;">
     <div class="d-flex flex-wrap align-items-center gap-2">
       <span class="fw-semibold" style="min-width:9rem;">{{.Name}}</span>
-      <span class="badge text-bg-{{focusTone .Status}}">{{.Status}}</span>
-      <span class="small text-body-secondary">{{f1 .SetsPerWeek}} sets/week</span>
-      {{if .HasLevel}}<span class="ms-auto small">{{levelName .Level}} ({{f1 .Level}})</span>{{end}}
+      <span class="badge text-bg-{{focusTone .Status}} fg-status">{{.Status}}</span>
+      <span class="small text-body-secondary fg-sets">{{f1 .SetsPerWeek}} sets/week</span>
+      <span class="ms-auto small fg-level">{{if .HasLevel}}{{levelName .Level}} ({{f1 .Level}}){{end}}</span>
     </div>
-    {{if .HasLevel}}
-    <div class="position-relative mt-2" style="height:0.7rem;background:rgba(255,255,255,0.08);border-radius:0.35rem;">
-      <div class="bg-{{focusTone .Status}}" style="height:100%;width:{{levelPct .Level}}%;border-radius:0.35rem;"></div>
-      <div style="position:absolute;top:-0.2rem;bottom:-0.2rem;left:{{levelPct $overall}}%;width:2px;background:#fff;"></div>
+    <div class="position-relative mt-2 fg-track" style="height:0.7rem;background:rgba(255,255,255,0.08);border-radius:0.35rem;"{{if not .HasLevel}} hidden{{end}}>
+      <div class="bg-{{focusTone .Status}} fg-bar" style="height:100%;width:{{levelPct .Level}}%;border-radius:0.35rem;"></div>
+      <div class="fg-overall" style="position:absolute;top:-0.2rem;bottom:-0.2rem;left:{{levelPct $overall}}%;width:2px;background:#fff;"></div>
     </div>
-    {{end}}
-    <div class="small text-body-secondary mt-1">{{.Advice}}</div>
+    <div class="small text-body-secondary mt-1 fg-advice">{{.Advice}}</div>
   </summary>
   {{if .Lifts}}
   <div class="table-responsive px-3 pb-2">
@@ -94,12 +112,128 @@
   {{end}}
 </details>
 {{end}}
+</div>
+</div>
 
 {{with .Unmapped}}
 <p class="small text-body-secondary mt-3">
   Without a strength standard (count towards sets only): {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}.
 </p>
 {{end}}
+{{end}}
+
+{{if .Timeline}}
+<style>
+  #focus-groups [hidden], #tl [hidden], #tl-problem[hidden], #focus-now[hidden] { display: none !important; }
+  .fg-bar { transition: width .35s ease, background-color .35s ease; }
+  .fg-overall { transition: left .35s ease; }
+  #tl-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+</style>
+<script>
+(() => {
+  const timeline = {{.Timeline}};
+  const range = document.getElementById('tl-range');
+  if (!range || !timeline || timeline.length < 2) { document.getElementById('tl')?.remove(); return; }
+  const last = timeline.length - 1;
+  range.max = String(last);
+  range.value = String(last);
+  const f1 = v => (Math.round(v * 10) / 10).toFixed(1);
+  const f2 = v => (Math.round(v * 100) / 100).toFixed(2);
+  const pct = l => (Math.max(0, Math.min(l, 5)) / 5 * 100).toFixed(1) + '%';
+  const tones = ['danger', 'warning', 'secondary', 'success'];
+  const rank = { focus: 0, watch: 1, balanced: 2, ahead: 3, unscored: 4 };
+  const fmtDate = iso => new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const sup = { 23: '²³', 40: '⁴⁰' };
+  const ref = n => { const s = el('sup', 'refs'); const a = el('a', 'text-decoration-none', sup[n]); a.href = '/help/references#ref-' + n; s.append(a); return s; };
+
+  // Month ticks, at most about a dozen labels
+  const ticks = document.getElementById('tl-ticks');
+  const starts = timeline.map((s, i) => [i, s.date.slice(0, 7)]).filter(([i, m]) => i === 0 || m !== timeline[i - 1].date.slice(0, 7));
+  const every = Math.max(1, Math.ceil(starts.length / 12));
+  starts.forEach(([i, m], k) => {
+    if (k % every !== 0 || i === last) return;
+    const d = new Date(m + '-01T00:00:00');
+    const t = el('span', '', d.toLocaleDateString(undefined, d.getMonth() === 0 || k === 0 ? { month: 'short', year: '2-digit' } : { month: 'short' }));
+    t.style.left = (i / last * 100) + '%';
+    if (i === 0) t.style.transform = 'none'; // the first label starts at the edge
+    ticks.append(t);
+  });
+  const nowTick = el('span', '', 'Now'); nowTick.style.left = '100%'; nowTick.style.transform = 'translateX(-100%)'; ticks.append(nowTick);
+
+  const groupsBox = document.getElementById('focus-groups');
+  const cards = new Map([...groupsBox.querySelectorAll('details[data-group]')].map(d => [d.dataset.group, d]));
+
+  function focusCards(s) {
+    const box = document.getElementById('focus-cards');
+    const lagging = s.groups.filter(g => g.status === 'focus' || g.status === 'watch');
+    if (!lagging.length) {
+      box.replaceChildren(el('div', 'alert alert-success', 'No muscle group is a quarter level or more behind the rest. Keep it balanced.'));
+      return;
+    }
+    const row = el('div', 'row g-2 mb-4');
+    lagging.forEach(g => {
+      const col = el('div', 'col-md-6 col-lg-4');
+      const card = el('div', 'card h-100 border-' + g.tone);
+      const body = el('div', 'card-body');
+      const head = el('div', 'd-flex align-items-baseline gap-2');
+      head.append(el('h5', 'card-title mb-0 me-auto', g.name), el('span', 'text-' + g.tone + '-emphasis fw-semibold', '−' + f2(g.lag) + ' levels'));
+      const p = el('p', 'mb-0', g.advice);
+      p.append(ref(g.setsPerWeek >= 10 ? 40 : 23));
+      body.append(head, el('div', 'small text-body-secondary mb-2', g.levelName + ' (' + f1(g.level) + ') · ' + f1(g.setsPerWeek) + ' sets/week'), p);
+      card.append(body); col.append(card); row.append(col);
+    });
+    box.replaceChildren(row);
+  }
+
+  function show(i) {
+    const s = timeline[i];
+    document.getElementById('tl-label').textContent = i === last ? 'Now' : 'Week ending ' + fmtDate(s.date);
+    document.getElementById('tl-note').hidden = i === last;
+    const problem = document.getElementById('tl-problem');
+    problem.hidden = !s.problem;
+    problem.textContent = s.problem || '';
+    document.getElementById('focus-now').hidden = !!s.problem;
+    document.getElementById('overall-badge').textContent = s.problem ? 'Overall: —' : 'Overall: ' + s.overallName + ' (' + f1(s.overall) + ')';
+    document.getElementById('bw-badge').textContent = s.bodyweight ? f1(s.bodyweight) + ' kg bodyweight' : 'No weigh-in yet';
+    if (s.problem) return;
+    focusCards(s);
+    const present = new Set();
+    s.groups.forEach(g => {
+      const d = cards.get(g.name);
+      if (!d) return;
+      present.add(g.name);
+      d.hidden = false;
+      const badge = d.querySelector('.fg-status');
+      badge.textContent = g.status;
+      badge.className = 'badge text-bg-' + g.tone + ' fg-status';
+      d.querySelector('.fg-sets').textContent = f1(g.setsPerWeek) + ' sets/week';
+      d.querySelector('.fg-level').textContent = g.hasLevel ? g.levelName + ' (' + f1(g.level) + ')' : '';
+      d.querySelector('.fg-track').hidden = !g.hasLevel;
+      const bar = d.querySelector('.fg-bar');
+      bar.style.width = pct(g.level);
+      tones.forEach(t => bar.classList.remove('bg-' + t));
+      bar.classList.add('bg-' + g.tone);
+      d.querySelector('.fg-overall').style.left = pct(s.overall);
+      d.querySelector('.fg-advice').textContent = g.advice;
+    });
+    cards.forEach((d, name) => { if (!present.has(name)) d.hidden = true; });
+    // The server's order: status, then the larger lag, fewer sets, name
+    const order = [...s.groups].sort((a, b) =>
+      rank[a.status] - rank[b.status] ||
+      (a.hasLevel && a.lag !== b.lag ? b.lag - a.lag : 0) ||
+      a.setsPerWeek - b.setsPerWeek || a.name.localeCompare(b.name));
+    order.forEach(g => { const d = cards.get(g.name); if (d) groupsBox.append(d); });
+  }
+
+  range.addEventListener('input', () => show(Number(range.value)));
+  const at = new URLSearchParams(location.search).get('at');
+  if (at) {
+    let i = timeline.findLastIndex(s => s.date <= at);
+    if (i >= 0) { range.value = String(i); show(i); }
+  }
+})();
+</script>
 {{end}}
 
 <h5 class="mt-4">How to read it</h5>
