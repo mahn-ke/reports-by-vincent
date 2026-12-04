@@ -141,7 +141,6 @@
   const f2 = v => (Math.round(v * 100) / 100).toFixed(2);
   const pct = l => (Math.max(0, Math.min(l, 5)) / 5 * 100).toFixed(1) + '%';
   const tones = ['danger', 'warning', 'secondary', 'success'];
-  const rank = { focus: 0, watch: 1, balanced: 2, ahead: 3, unscored: 4 };
   const fmtDate = iso => new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const sup = { 23: '²³', 40: '⁴⁰' };
@@ -218,12 +217,17 @@
       d.querySelector('.fg-advice').textContent = g.advice;
     });
     cards.forEach((d, name) => { if (!present.has(name)) d.hidden = true; });
-    // The server's order: status, then the larger lag, fewer sets, name
-    const order = [...s.groups].sort((a, b) =>
-      rank[a.status] - rank[b.status] ||
-      (a.hasLevel && a.lag !== b.lag ? b.lag - a.lag : 0) ||
-      a.setsPerWeek - b.setsPerWeek || a.name.localeCompare(b.name));
-    order.forEach(g => { const d = cards.get(g.name); if (d) groupsBox.append(d); });
+  }
+
+  // The groups keep today's order while scrubbing, so nothing jumps. Groups that only appear
+  // further back follow at the bottom, the ones gone longest last.
+  {
+    const lastSeen = new Map();
+    timeline.forEach((s, i) => (s.groups || []).forEach(g => lastSeen.set(g.name, i)));
+    const today = (timeline[last].groups || []).map(g => g.name);
+    const past = [...lastSeen.keys()].filter(n => !today.includes(n))
+      .sort((a, b) => lastSeen.get(b) - lastSeen.get(a) || a.localeCompare(b));
+    [...today, ...past].forEach(n => { const d = cards.get(n); if (d) groupsBox.append(d); });
   }
 
   range.addEventListener('input', () => show(Number(range.value)));
