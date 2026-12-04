@@ -210,8 +210,8 @@ func loadFor(e WorkoutLogEntry, std strengthStandard, assisted map[int]bool, bod
 	switch {
 	case focusTwoDumbbells[e.ExerciseID]:
 		return e.Weight / 2
-	case std.Reps && assisted[e.ExerciseID]:
-		return e.Weight
+	case std.Reps && (assisted[e.ExerciseID] || e.Bodyweight):
+		return e.Weight // applyLoads already turned it into the whole load
 	case std.Reps:
 		return bodyweight + e.Weight
 	}

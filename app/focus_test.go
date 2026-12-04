@@ -389,3 +389,17 @@ func TestFocusRoughEstimatesCountOnlyWithoutBetterOnes(t *testing.T) {
 		t.Errorf("only rough: want its low level counted, got %+v", lats)
 	}
 }
+
+// Dips logged with wger's Body Weight unit arrive as bodyweight + added weight (applyLoads):
+// focus must not add the bodyweight a second time
+func TestFocusBodyweightUnitDipsCountBodyweightOnce(t *testing.T) {
+	ex := append(focusExercises(), WorkoutExercise{ID: 194, Name: "Dips", Muscles: []string{"Triceps", "Chest"}})
+	b := &logBuilder{}
+	b.entries = balancedButLegs(4)
+	b.entries = append(b.entries, WorkoutLogEntry{Date: "2026-12-01", ExerciseID: 194, Weight: 10, Repetitions: 1, Bodyweight: true})
+	b.entries = applyLoads(b.entries, focusBody(), nil)
+	r := computeFocus(focusNow, "male", focusBody(), b.entries, ex, nil)
+	if dips := groupNamed(t, r, "Triceps").Lifts[0]; dips.E1RM != 89 {
+		t.Errorf("79 kg bodyweight that day + 10 kg × 1: want 89, got %v", dips.E1RM)
+	}
+}
