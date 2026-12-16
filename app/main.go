@@ -18,7 +18,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/gorilla/sessions"
@@ -30,9 +29,9 @@ import (
 var templatesFS embed.FS
 
 type App struct {
-	store        *sessions.CookieStore
-	oauth2Config *oauth2.Config
-	oidcVerifier *oidc.IDTokenVerifier
+	store *sessions.CookieStore
+	// oidc is nil when OIDC_ISSUER/CLIENT_ID/CLIENT_SECRET are unset.
+	oidc         *oidcClient
 	apiURL       string
 	providerName string
 	baseURL      string
@@ -265,13 +264,18 @@ func (a *App) handleLoginGet(w http.ResponseWriter, r *http.Request) {
 	}
 	renderTemplate(w, "login", loginPageData{
 		ProviderName: a.providerName,
-		OIDCEnabled:  a.oauth2Config != nil,
+		OIDCEnabled:  a.oidc != nil,
 	})
 }
 
 func (a *App) handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
-	if a.oauth2Config == nil {
+	if a.oidc == nil {
 		http.Error(w, "OIDC not configured", http.StatusServiceUnavailable)
+		return
+	}
+	oauth2Config, _, err := a.oidc.get(r.Context())
+	if err != nil {
+		http.Error(w, "Single sign-on is unavailable right now, try again in a moment", http.StatusServiceUnavailable)
 		return
 	}
 	state := randomState()
@@ -280,12 +284,17 @@ func (a *App) handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
 	sess.Values["state"] = state
 	sess.Values["pkce_verifier"] = verifier
 	sess.Save(r, w)
-	http.Redirect(w, r, a.oauth2Config.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier)), http.StatusFound)
+	http.Redirect(w, r, oauth2Config.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier)), http.StatusFound)
 }
 
 func (a *App) handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
-	if a.oauth2Config == nil || a.oidcVerifier == nil {
+	if a.oidc == nil {
 		http.Error(w, "OIDC not configured", http.StatusServiceUnavailable)
+		return
+	}
+	oauth2Config, oidcVerifier, err := a.oidc.get(r.Context())
+	if err != nil {
+		http.Error(w, "Single sign-on is unavailable right now, try again in a moment", http.StatusServiceUnavailable)
 		return
 	}
 
@@ -297,7 +306,7 @@ func (a *App) handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	verifier, _ := stateSess.Values["pkce_verifier"].(string)
 
-	token, err := a.oauth2Config.Exchange(r.Context(), r.URL.Query().Get("code"), oauth2.VerifierOption(verifier))
+	token, err := oauth2Config.Exchange(r.Context(), r.URL.Query().Get("code"), oauth2.VerifierOption(verifier))
 	if err != nil {
 		http.Error(w, "token exchange failed", http.StatusInternalServerError)
 		return
@@ -308,7 +317,7 @@ func (a *App) handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "missing id_token", http.StatusInternalServerError)
 		return
 	}
-	idToken, err := a.oidcVerifier.Verify(r.Context(), rawIDToken)
+	idToken, err := oidcVerifier.Verify(r.Context(), rawIDToken)
 	if err != nil {
 		http.Error(w, "token verification failed", http.StatusUnauthorized)
 		return
@@ -847,27 +856,17 @@ func main() {
 		app.baseURL = "https://reports.by.vincent.mahn.ke"
 	}
 
-	issuer := os.Getenv("OIDC_ISSUER")
-	clientID := os.Getenv("OIDC_CLIENT_ID")
-	clientSecret := os.Getenv("OIDC_CLIENT_SECRET")
-
-	if issuer != "" && clientID != "" && clientSecret != "" {
-		provider, err := oidc.NewProvider(context.Background(), issuer)
-		if err != nil {
-			slog.Warn("OIDC provider discovery failed — OIDC login disabled", "err", err)
-		} else {
-			app.oauth2Config = &oauth2.Config{
-				ClientID:     clientID,
-				ClientSecret: clientSecret,
-				RedirectURL:  app.baseURL + "/oauth/callback",
-				Endpoint:     provider.Endpoint(),
-				Scopes:       []string{oidc.ScopeOpenID, "profile", "email"},
-			}
-			app.oidcVerifier = provider.Verifier(&oidc.Config{ClientID: clientID})
-			slog.Info("OIDC enabled", "issuer", issuer)
-		}
-	} else {
+	app.oidc = newOIDCClient(
+		os.Getenv("OIDC_ISSUER"),
+		os.Getenv("OIDC_CLIENT_ID"),
+		os.Getenv("OIDC_CLIENT_SECRET"),
+		app.baseURL+"/oauth/callback",
+	)
+	if app.oidc == nil {
 		slog.Warn("OIDC env vars missing — OIDC login disabled")
+	} else {
+		// Discover now so a misconfiguration shows up in the startup log; a failure is retried on login.
+		app.oidc.get(context.Background())
 	}
 
 	app.jobsURL = os.Getenv("JOBS_URL")
