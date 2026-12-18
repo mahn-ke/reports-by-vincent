@@ -7,7 +7,7 @@
 
 services:
   nginx:
-    image: ghcr.io/mahn-ke/reports-by-vincent/nginx:latest
+    image: ghcr.io/mahn-ke/reports-by-vincent/nginx:latest@sha256:8d0e4cf63497b3cd97d7f5204d9591a854f538aa7b7bc9df46e4ef6f80ec8e8b
     restart: unless-stopped
     depends_on:
       - app
@@ -16,7 +16,7 @@ services:
       - "8082:80"
 
   db:
-    image: postgres:17
+    image: postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
     restart: unless-stopped
     environment:
       POSTGRES_DB: reports
