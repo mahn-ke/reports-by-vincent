@@ -3,7 +3,7 @@ module github.com/mahn-ke/reports-by-vincent/jobs
 go 1.26.0
 
 require (
-	github.com/jackc/pgx/v5 v5.14.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/riverqueue/river v0.51.3
 	github.com/riverqueue/river/riverdriver/riverpgxv5 v0.51.3
 	riverqueue.com/riverui v0.23.1
