@@ -7,7 +7,7 @@
 
 services:
   nginx:
-    image: ghcr.io/mahn-ke/reports-by-vincent/nginx:latest@sha256:5513e2af235d37c4a5d0821815130add985ff2c7fa0f64f42f5c158e41087cd7
+    image: ghcr.io/mahn-ke/reports-by-vincent/nginx:latest@sha256:bd413f1f6dbe221715179b3d746b73f36fbaeca18deba243261631f9c8b5d8cf
     restart: unless-stopped
     depends_on:
       - app
